@@ -141,8 +141,8 @@
       if (data.session) {
         showStatus('تم إنشاء حسابك بنجاح! جاري تحويلك للوحة التحكم...');
         setTimeout(() => { window.location.href = './dashboard.html'; }, 800);
-      } else {
-        showStatus('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.');
+            } else {
+        window.location.href = './verify.html?email=' + encodeURIComponent(email);
       }
     });
   </script>

@@ -639,7 +639,8 @@
     await loadAllData();
   });
 
-  // 7. الدفع والباقات (BaridiMob & CCP فقط)
+  // 7. الدفع والباقات (BaridiMob حالياً + باقي الوسائل قيد التطوير)
+  const BARIDIMOB_RIP = "00799999002882635730";
   const PLAN_PRICES = { starter: 2900, pro: 5900, agency: 12000 };
   function discPct(m) { return m >= 12 ? 20 : (m >= 6 ? 15 : (m >= 3 ? 10 : 0)); }
   function mLabel(m) { return m === 1 ? "شهر واحد" : (m === 2 ? "شهران" : (m <= 10 ? m + " أشهر" : m + " شهراً")); }
@@ -654,22 +655,34 @@
   }
 
   function updatePayMethodUI() {
-    const isBaridi = state.payMethod === "baridimob";
-    document.getElementById("payMethodBaridi").className = isBaridi
-      ? "py-2.5 rounded-xl text-xs font-black bg-[#111214] text-white"
-      : "py-2.5 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10";
-    document.getElementById("payMethodCcp").className = !isBaridi
-      ? "py-2.5 rounded-xl text-xs font-black bg-[#111214] text-white"
-      : "py-2.5 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10";
-    document.getElementById("payAccountInfo").innerHTML = isBaridi
-      ? `حساب BaridiMob (RIP): <span class="font-latin text-[#FF5A1F]" dir="ltr">00799999 00XXXXXXXX XX</span><br>حول المبلغ ثم أدخل رقم العملية وأرفق الوصل.`
-      : `حساب CCP بريد الجزائر: <span class="font-latin text-[#FF5A1F]" dir="ltr">XXXXXXXX Clé XX</span><br>ادفع في مكتب البريد ثم أدخل رقم الوصل هنا.`;
+    state.payMethod = "baridimob";
+    const infoBox = document.getElementById("payAccountInfo");
+    if (!infoBox) return;
+    infoBox.innerHTML = `
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="font-black text-[#111214]">حساب التحويل عبر BaridiMob (RIP):</span>
+        <button id="copyRipBtn" type="button" class="px-2.5 py-1 rounded-lg bg-[#111214] text-white text-[10px] font-black">نسخ الرقم</button>
+      </div>
+      <div class="font-latin text-sm font-black text-[#FF5A1F] tracking-wider select-all" dir="ltr">${BARIDIMOB_RIP}</div>
+      <div class="text-[11px] text-black/60 mt-1">حوّل المبلغ ثم أدخل رقم العملية (المرجع) وأرفق صورة الوصل ليتم تفعيل باقتك فوراً.</div>
+    `;
+    const copyBtn = document.getElementById("copyRipBtn");
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(BARIDIMOB_RIP);
+          copyBtn.textContent = "تم النسخ ✓";
+          setTimeout(() => { copyBtn.textContent = "نسخ الرقم"; }, 2000);
+        } catch {
+          alert("رقم RIP: " + BARIDIMOB_RIP);
+        }
+      };
+    }
   }
 
   document.getElementById("billPlanSelect").addEventListener("change", updateBillingCalc);
   document.getElementById("billMonthsRange").addEventListener("input", updateBillingCalc);
   document.getElementById("payMethodBaridi").addEventListener("click", () => { state.payMethod = "baridimob"; updatePayMethodUI(); });
-  document.getElementById("payMethodCcp").addEventListener("click", () => { state.payMethod = "ccp"; updatePayMethodUI(); });
 
   function renderInvoices() {
     const body = document.getElementById("invoicesBody");
@@ -682,7 +695,7 @@
         <td class="py-2.5">${inv.plan.toUpperCase()} (${mLabel(inv.months)})</td>
         <td class="py-2.5">${inv.method.toUpperCase()}</td>
         <td class="py-2.5">${Number(inv.amount_dzd).toLocaleString("en-US")} دج</td>
-        <td class="py-2.5">${inv.status === "approved" ? "مفعّلة ✅" : "قيد المراجعة ⏳"}</td>
+        <td class="py-2.5">${inv.status === "approved" ? "مفعّلة ✅" : inv.status === "rejected" ? "مرفوضة ❌" : "قيد المراجعة ⏳"}</td>
       </tr>
     `).join("");
   }
@@ -723,6 +736,7 @@
       statusBox.className = "p-3 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800";
       statusBox.textContent = "✅ تم إرسال طلب التفعيل بنجاح! سيظهر في السجل للمراجعة.";
       e.target.reset();
+      updateBillingCalc();
       await loadAllData();
     }
     statusBox.classList.remove("hidden");

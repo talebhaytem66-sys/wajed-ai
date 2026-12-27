@@ -62,7 +62,7 @@
       e.preventDefault();
       const token = document.getElementById("otpInput").value.trim();
       if (!email || token.length < 6) {
-        return showStatus("أدخل الرمز المكون من 6 أرقام بشكل صحيح.", true);
+        return showStatus("أدخل الرمز المكون من 8 أرقام بشكل صحيح.", true);
       }
 
       verifyBtn.disabled = true;

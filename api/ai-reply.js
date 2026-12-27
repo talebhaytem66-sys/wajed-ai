@@ -57,8 +57,7 @@ ${JSON.stringify(wilayas)}
     if (mediaBase64 && mediaMimeType) {
       parts.push({ inline_data: { mime_type: mediaMimeType, data: mediaBase64 } });
     }
-
-    const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
     let lastError = "لم يصل رد من Gemini";
 
     for (const model of models) {

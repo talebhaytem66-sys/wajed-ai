@@ -21,6 +21,7 @@
     products: [],
     orders: [],
     invoices: [],
+    integrations: [],
     simHistory: [],
     payMethod: "baridimob",
     wilayas: defaultWilayas,
@@ -47,19 +48,19 @@
     ],
     activeThreadId: 1,
     channels: [
-      { id: "instagram", name: "Instagram DM & تعليقات", cat: "قناة تواصل", connected: false },
-      { id: "facebook", name: "Facebook Messenger & تعليقات", cat: "قناة تواصل", connected: false },
-      { id: "whatsapp", name: "WhatsApp Cloud API", cat: "قناة تواصل", connected: false },
-      { id: "tiktok", name: "TikTok DM", cat: "قناة تواصل", connected: false },
-      { id: "youcan", name: "YouCan", cat: "متجر إلكتروني", connected: false },
-      { id: "shopify", name: "Shopify", cat: "متجر إلكتروني", connected: false },
-      { id: "woocommerce", name: "WooCommerce", cat: "متجر إلكتروني", connected: false },
-      { id: "tassyir", name: "Tassyir", cat: "متجر إلكتروني", connected: false },
-      { id: "sheets", name: "Google Sheets", cat: "مزامنة بيانات", connected: false },
-      { id: "yalidine", name: "Yalidine Express", cat: "شركة توصيل", connected: false },
-      { id: "zrexpress", name: "ZR Express", cat: "شركة توصيل", connected: false },
-      { id: "noest", name: "NOEST", cat: "شركة توصيل", connected: false },
-      { id: "ecotrack", name: "Ecotrack", cat: "شركة توصيل", connected: false }
+      { id: "facebook", name: "Facebook Messenger & تعليقات", cat: "ربط حقيقي بضغطة واحدة", realOAuth: true },
+      { id: "instagram", name: "Instagram DM & تعليقات", cat: "ربط حقيقي بضغطة واحدة", realOAuth: true },
+      { id: "whatsapp", name: "WhatsApp Cloud API", cat: "قناة تواصل" },
+      { id: "tiktok", name: "TikTok DM", cat: "قناة تواصل" },
+      { id: "youcan", name: "YouCan", cat: "متجر إلكتروني" },
+      { id: "shopify", name: "Shopify", cat: "متجر إلكتروني" },
+      { id: "woocommerce", name: "WooCommerce", cat: "متجر إلكتروني" },
+      { id: "tassyir", name: "Tassyir", cat: "متجر إلكتروني" },
+      { id: "sheets", name: "Google Sheets", cat: "مزامنة بيانات" },
+      { id: "yalidine", name: "Yalidine Express", cat: "شركة توصيل" },
+      { id: "zrexpress", name: "ZR Express", cat: "شركة توصيل" },
+      { id: "noest", name: "NOEST", cat: "شركة توصيل" },
+      { id: "ecotrack", name: "Ecotrack", cat: "شركة توصيل" }
     ]
   };
 
@@ -77,19 +78,19 @@
   // التنقل بين التبويبات
   const tabs = document.querySelectorAll(".dash-tab");
   const panels = document.querySelectorAll(".dash-panel");
-  tabs.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.tab;
-      tabs.forEach((b) => {
-        const active = b.dataset.tab === target;
-        b.className = active
-          ? "dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#111214] text-white"
-          : "dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]";
-      });
-      panels.forEach((p) => p.classList.toggle("hidden", p.id !== "panel-" + target));
-      if (target === "analytics") renderAnalytics();
+
+  function switchTab(target) {
+    tabs.forEach((b) => {
+      const active = b.dataset.tab === target;
+      b.className = active
+        ? "dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#111214] text-white"
+        : "dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]";
     });
-  });
+    panels.forEach((p) => p.classList.toggle("hidden", p.id !== "panel-" + target));
+    if (target === "analytics") renderAnalytics();
+  }
+
+  tabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
 
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     await sb.auth.signOut();
@@ -116,6 +117,9 @@
 
     const { data: pays } = await sb.from("payment_requests").select("*").eq("store_id", user.id).order("created_at", { ascending: false });
     state.invoices = pays || [];
+
+    const { data: ints } = await sb.from("integrations").select("*").eq("store_id", user.id);
+    state.integrations = ints || [];
 
     const { data: savedFees } = await sb.from("wilaya_fees").select("*").eq("store_id", user.id);
     if (savedFees && savedFees.length) {
@@ -349,23 +353,58 @@
     a.click();
   });
 
-  // 5. القنوات والمتاجر
+  // 5. القنوات والمتاجر (الربط الحقيقي بفيسبوك وإنستغرام)
   function renderChannels() {
     const grid = document.getElementById("channelsGrid");
     grid.innerHTML = "";
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const metaConnected = urlParams.get("meta_connected");
+    const metaPage = urlParams.get("page");
+    const metaErr = urlParams.get("meta_error");
+
+    if (metaConnected || metaErr) {
+      const notice = document.createElement("div");
+      notice.className = metaConnected
+        ? "sm:col-span-2 lg:col-span-3 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold"
+        : "sm:col-span-2 lg:col-span-3 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-extrabold";
+      notice.textContent = metaConnected
+        ? `✅ تم ربط صفحتك بنجاح: ${metaPage || "صفحة فيسبوك"} — واجد جاهز للرد تلقائياً!`
+        : `⚠️ تعذر إكمال الربط مع Meta: ${metaErr}`;
+      grid.appendChild(notice);
+    }
+
+    const fbIntegration = state.integrations.find((i) => i.provider === "facebook" && i.status === "connected");
+
     state.channels.forEach((ch) => {
+      const isFbOrIg = ch.id === "facebook" || ch.id === "instagram";
+      const connectedName = isFbOrIg && fbIntegration ? fbIntegration.config?.page_name : null;
+
       const card = document.createElement("div");
-      card.className = "wajed-card p-4 flex items-center justify-between";
+      card.className = "wajed-card p-4 flex items-center justify-between gap-2";
       card.innerHTML = `
         <div>
           <div class="text-[10px] font-extrabold text-black/50">${ch.cat}</div>
           <div class="font-black text-sm">${ch.name}</div>
+          ${connectedName ? `<div class="text-[11px] font-extrabold text-emerald-700 mt-0.5">صفحة: ${connectedName}</div>` : ""}
         </div>
-        <button type="button" class="px-3 py-1.5 rounded-xl text-xs font-black ${ch.connected ? "bg-[#D9F99D] text-[#111214]" : "bg-[#FAF7F2] border border-black/10"}">
-          ${ch.connected ? "متصل ✓" : "ربط"}
+        <button type="button" class="px-3.5 py-2 rounded-xl text-xs font-black shrink-0 ${
+          connectedName
+            ? "bg-[#D9F99D] text-[#111214]"
+            : ch.realOAuth
+              ? "bg-[#FF5A1F] text-white"
+              : "bg-[#FAF7F2] border border-black/10 text-black/50"
+        }">
+          ${connectedName ? "متصل ✓" : ch.realOAuth ? "ربط الآن" : "قريباً"}
         </button>
       `;
-      card.querySelector("button").onclick = () => { ch.connected = !ch.connected; renderChannels(); };
+
+      card.querySelector("button").onclick = () => {
+        if (ch.realOAuth) {
+          window.location.href = `/api/meta-auth?store_id=${encodeURIComponent(user.id)}`;
+        }
+      };
+
       grid.appendChild(card);
     });
   }
@@ -610,4 +649,10 @@
   updateBillingCalc();
   updatePayMethodUI();
   await loadAllData();
+
+  // فتح تبويب القنوات تلقائياً عند العودة من ربط Meta
+  const p = new URLSearchParams(window.location.search);
+  if (p.get("meta_connected") || p.get("meta_error")) {
+    switchTab("channels");
+  }
 })();

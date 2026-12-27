@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+:root {
+  --bg-cream: #FAF7F2;
+  --ink-dark: #111214;
+  --accent-coral: #FF5A1F;
+  --accent-lime: #D9F99D;
+}
+
+body {
+  font-family: 'Cairo', sans-serif;
+  background-color: var(--bg-cream);
+  color: var(--ink-dark);
+  overflow-x: hidden;
+}
+
+.font-latin {
+  font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+}
+
+.wajed-card {
+  background: #ffffff;
+  border: 1px solid rgba(17, 18, 20, 0.08);
+  border-radius: 1.5rem;
+  box-shadow: 0 8px 30px rgba(17, 18, 20, 0.04);
+}
+
+.wajed-btn-primary {
+  background: var(--accent-coral);
+  color: #ffffff;
+  font-weight: 800;
+  border-radius: 0.9rem;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.wajed-btn-primary:hover {
+  opacity: 0.94;
+  transform: translateY(-1px);
+}
+
+.wajed-btn-dark {
+  background: var(--ink-dark);
+  color: #ffffff;
+  font-weight: 800;
+  border-radius: 0.9rem;
+  transition: opacity 0.15s ease;
+}
+
+.wajed-btn-dark:hover {
+  opacity: 0.9;
+}
+
+.wajed-input {
+  width: 100%;
+  background: var(--bg-cream);
+  border: 1.5px solid rgba(17, 18, 20, 0.12);
+  border-radius: 0.9rem;
+  padding: 0.75rem 1rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  transition: border-color 0.15s ease;
+}
+
+.wajed-input:focus {
+  outline: none;
+  border-color: var(--accent-coral);
+  background: #ffffff;
+}

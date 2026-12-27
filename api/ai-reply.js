@@ -31,7 +31,7 @@ export default async function handler(req, res) {
 ${toneInstructions[tone] || toneInstructions.friendly}
 مهمتك:
 1. فهم رسائل الزبائن بالدارجة الجزائرية (نص، فويس، أو صورة منتج).
-2. مطابقة طلب الزبون بدقة مع كتالوج المنتجات التالي فقط (إذا كان الكتالوج فارغاً أخبره بلطف أن يوضح المنتج أو أضف منتجات أولاً):
+2. مطابقة طلب الزبون بدقة مع كتالوج المنتجات التالي فقط (إذا كان الكتالوج فارغاً أخبره بلطف أن يوضح المنتج أو أن التاجر لم يضف منتجات بعد):
 ${JSON.stringify(products)}
 3. حساب سعر التوصيل حسب ولاية الزبون من القائمة التالية:
 ${JSON.stringify(wilayas)}
@@ -57,7 +57,8 @@ ${JSON.stringify(wilayas)}
     if (mediaBase64 && mediaMimeType) {
       parts.push({ inline_data: { mime_type: mediaMimeType, data: mediaBase64 } });
     }
-const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+
+    const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
     let lastError = "لم يصل رد من Gemini";
 
     for (const model of models) {

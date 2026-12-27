@@ -27,38 +27,33 @@ export default async function handler(req, res) {
       msa: "تكلم بعربية فصحى بسيطة ومباشرة."
     };
 
+    const compactWilayas = wilayas
+      .map((w) => `${w.code}:${w.name}(دار:${w.home_delivery_dzd ?? w.home_fee ?? w.fee},مكتب:${w.stop_desk_dzd ?? w.desk_fee ?? 0})`)
+      .join(" | ");
+
     const systemPrompt = `أنت "واجد"، مساعد مبيعات ذكي لمتجر إلكتروني جزائري.
 ${toneInstructions[tone] || toneInstructions.friendly}
-مهمتك:
-1. فهم رسائل الزبائن بالدارجة الجزائرية (نص، فويس، أو صورة منتج).
-2. مطابقة طلب الزبون بدقة مع كتالوج المنتجات التالي فقط (إذا كان الكتالوج فارغاً أخبره بلطف أن يوضح المنتج أو أن التاجر لم يضف منتجات بعد):
-${JSON.stringify(products)}
-3. حساب سعر التوصيل حسب ولاية الزبون من القائمة التالية:
-${JSON.stringify(wilayas)}
-4. إذا أرسل الزبون وصل BaridiMob أو شكاية غاضبة، اضبط needs_human = true.
-5. إذا أعطى الزبون اسمه ورقم هاتفه الجزائري والولاية، استخرجها في order_data.
+المنتجات: ${JSON.stringify(products)}
+أسعار التوصيل (58 ولاية): ${compactWilayas}
+القواعد:
+1. التزم فقط بأسعار المنتجات وأسعار التوصيل (للمنزل والمكتب) المذكورة أعلاه ولا تخترع أسعاراً.
+2. إذا سأل الزبون عن ولاية، أخبره بسعر التوصيل للمنزل وللمكتب والمجموع الكلي مع المنتج.
+3. إذا أعطى الزبون اسمه ورقم هاتفه الجزائري والولاية، استخرجها في order_data.
+4. إذا أرسل وصل BaridiMob أو شكاية، اجعل needs_human = true.
 
-أرجع دائماً JSON صالح فقط بهذا الشكل:
-{
-  "reply": "ردك المختصر والمقنع للزبون",
-  "intent": "وصف قصير للنية المكتشفة",
-  "matched_product": "اسم المنتج المطابق أو null",
-  "wilaya": "اسم الولاية أو null",
-  "delivery_fee": 500,
-  "needs_human": false,
-  "order_data": null
-}`;
+أرجع JSON صالح فقط:
+{"reply":"ردك","intent":"النية","matched_product":null,"wilaya":null,"delivery_fee":0,"needs_human":false,"order_data":null}`;
 
     const parts = [
       {
-        text: `سجل المحادثة السابقة:\n${JSON.stringify(history.slice(-6))}\n\nرسالة الزبون الجديدة:\n${message || "(ملف صوتي أو صورة بدون نص)"}`
+        text: `السجل:\n${JSON.stringify(history.slice(-4))}\nالرسالة:\n${message || "(ملف صوتي أو صورة)"}`
       }
     ];
     if (mediaBase64 && mediaMimeType) {
       parts.push({ inline_data: { mime_type: mediaMimeType, data: mediaBase64 } });
     }
 
-    const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
     let lastError = "لم يصل رد من Gemini";
 
     for (const model of models) {
@@ -69,7 +64,7 @@ ${JSON.stringify(wilayas)}
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: "user", parts }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.4 }
+          generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
         })
       });
 

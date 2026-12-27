@@ -26,27 +26,10 @@
     payMethod: "baridimob",
     wilayas: defaultWilayas,
     wilayaFilter: "",
-    threads: [
-      {
-        id: 1,
-        customer: "ياسين بن عمر (Instagram)",
-        aiEnabled: true,
-        messages: [
-          { from: "customer", text: "سلام خويا، مازال متوفر المنتج؟" },
-          { from: "ai", text: "وعليكم السلام خويا! إيه متوفر والتوصيل لـ 58 ولاية ✅" }
-        ]
-      },
-      {
-        id: 2,
-        customer: "سارة م. (WhatsApp)",
-        aiEnabled: false,
-        messages: [
-          { from: "customer", text: "بعتلكم وصل BaridiMob، تأكدولي الطلبية من فضلكم." },
-          { from: "merchant", text: "مرحبا أختي، وصلنا الوصل وجاري تأكيد طلبيتك." }
-        ]
-      }
-    ],
-    activeThreadId: 1,
+    threads: [],
+    activeThreadId: null,
+    activeMessages: [],
+    currentTab: "simulator",
     channels: [
       { id: "facebook", name: "Facebook Messenger & تعليقات", cat: "ربط حقيقي بضغطة واحدة", realOAuth: true },
       { id: "instagram", name: "Instagram DM & تعليقات", cat: "ربط حقيقي بضغطة واحدة", realOAuth: true },
@@ -80,6 +63,7 @@
   const panels = document.querySelectorAll(".dash-panel");
 
   function switchTab(target) {
+    state.currentTab = target;
     tabs.forEach((b) => {
       const active = b.dataset.tab === target;
       b.className = active
@@ -88,6 +72,7 @@
     });
     panels.forEach((p) => p.classList.toggle("hidden", p.id !== "panel-" + target));
     if (target === "analytics") renderAnalytics();
+    if (target === "inbox") loadInboxData();
   }
 
   tabs.forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
@@ -97,7 +82,36 @@
     window.location.href = "./login.html";
   });
 
-  // تحميل البيانات من Supabase
+  // تحميل المحادثات والرسائل الحقيقية من Supabase
+  async function loadInboxData() {
+    const { data: convs } = await sb
+      .from("conversations")
+      .select("*")
+      .eq("store_id", user.id)
+      .order("updated_at", { ascending: false });
+
+    state.threads = convs || [];
+    if (!state.activeThreadId && state.threads.length) {
+      state.activeThreadId = state.threads[0].id;
+    } else if (state.activeThreadId && !state.threads.some((t) => t.id === state.activeThreadId)) {
+      state.activeThreadId = state.threads[0]?.id || null;
+    }
+
+    if (state.activeThreadId) {
+      const { data: msgs } = await sb
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", state.activeThreadId)
+        .order("created_at", { ascending: true });
+      state.activeMessages = msgs || [];
+    } else {
+      state.activeMessages = [];
+    }
+
+    renderInbox();
+  }
+
+  // تحميل كل البيانات من Supabase
   async function loadAllData() {
     const { data: storeRow } = await sb.from("stores").select("*").eq("id", user.id).single();
     if (storeRow) {
@@ -136,7 +150,7 @@
     renderWilayas();
     renderOrders();
     renderChannels();
-    renderInbox();
+    await loadInboxData();
     renderInvoices();
     renderAnalytics();
   }
@@ -240,63 +254,123 @@
     }
   });
 
-  // 2. صندوق المحادثات اليدوي
+  // 2. صندوق المحادثات الحقيقي (ماسنجر + إنستغرام + تدخل بشري)
   function renderInbox() {
     const list = document.getElementById("inboxList");
+    const msgBox = document.getElementById("inboxMessages");
+    const titleEl = document.getElementById("inboxThreadTitle");
+    const toggle = document.getElementById("inboxAiToggle");
     list.innerHTML = "";
+
+    if (!state.threads.length) {
+      list.innerHTML = `<p class="text-xs text-black/45 p-2">لا توجد محادثات حقيقية بعد. أرسل رسالة لصفحتك على ماسنجر أو إنستغرام وستظهر هنا فوراً!</p>`;
+      titleEl.textContent = "لا توجد محادثة محددة";
+      toggle.textContent = "🤖 الذكاء الاصطناعي";
+      msgBox.innerHTML = `<p class="text-xs text-black/40 text-center py-8">بانتظار أول رسالة من زبائنك...</p>`;
+      return;
+    }
+
     state.threads.forEach((t) => {
+      const chBadge = t.channel === "instagram" ? "Instagram" : "Facebook";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = t.id === state.activeThreadId
         ? "w-full text-right p-3 rounded-xl bg-[#111214] text-white text-xs font-extrabold"
         : "w-full text-right p-3 rounded-xl bg-[#FAF7F2] text-xs font-extrabold hover:bg-black/5";
-      btn.innerHTML = `<div>${t.customer}</div><div class="text-[10px] opacity-70 mt-0.5">${t.aiEnabled ? "🤖 رد تلقائي" : "👤 إدارة يدوية"}</div>`;
-      btn.onclick = () => { state.activeThreadId = t.id; renderInbox(); };
+      btn.innerHTML = `
+        <div>${t.customer_name || "زبون"} <span class="opacity-60 font-latin">(${chBadge})</span></div>
+        <div class="text-[10px] opacity-75 mt-0.5">${t.ai_active ? "🤖 رد تلقائي مفعّل" : "👤 إدارة يدوية (AI متوقف)"}</div>
+      `;
+      btn.onclick = async () => {
+        state.activeThreadId = t.id;
+        await loadInboxData();
+      };
       list.appendChild(btn);
     });
 
     const active = state.threads.find((t) => t.id === state.activeThreadId);
     if (!active) return;
-    document.getElementById("inboxThreadTitle").textContent = active.customer;
-    const toggle = document.getElementById("inboxAiToggle");
-    toggle.textContent = active.aiEnabled ? "🤖 الذكاء الاصطناعي مفعّل" : "👤 متوقف (تحكم يدوي)";
-    toggle.className = active.aiEnabled
+
+    const activeCh = active.channel === "instagram" ? "Instagram" : "Facebook";
+    titleEl.textContent = `${active.customer_name || "زبون"} (${activeCh})`;
+    toggle.textContent = active.ai_active ? "🤖 الذكاء الاصطناعي مفعّل" : "👤 متوقف (تحكم يدوي)";
+    toggle.className = active.ai_active
       ? "px-3 py-1.5 rounded-lg text-xs font-black bg-[#D9F99D] text-[#111214]"
       : "px-3 py-1.5 rounded-lg text-xs font-black bg-amber-100 text-amber-900";
 
-    const msgBox = document.getElementById("inboxMessages");
     msgBox.innerHTML = "";
-    active.messages.forEach((m) => {
+    if (!state.activeMessages.length) {
+      msgBox.innerHTML = `<p class="text-xs text-black/40 text-center py-6">لا توجد رسائل في هذه المحادثة.</p>`;
+      return;
+    }
+
+    state.activeMessages.forEach((m) => {
       const div = document.createElement("div");
-      div.className = m.from === "customer"
-        ? "bg-white border border-black/10 rounded-xl p-3 max-w-[80%]"
-        : "bg-[#111214] text-white rounded-xl p-3 max-w-[80%] mr-auto";
-      div.textContent = m.text;
+      const isCust = m.sender === "customer";
+      const isMerchant = m.sender === "merchant";
+      div.className = isCust
+        ? "bg-white border border-black/10 rounded-xl p-3 max-w-[82%] text-xs font-bold"
+        : isMerchant
+          ? "bg-[#FF5A1F] text-white rounded-xl p-3 max-w-[82%] mr-auto text-xs font-bold"
+          : "bg-[#111214] text-white rounded-xl p-3 max-w-[82%] mr-auto text-xs font-bold";
+      const label = isCust ? "" : isMerchant ? "👤 أنت: " : "🤖 واجد: ";
+      div.textContent = label + (m.content || "");
       msgBox.appendChild(div);
     });
+    msgBox.scrollTop = msgBox.scrollHeight;
   }
 
-  document.getElementById("inboxAiToggle").addEventListener("click", () => {
+  document.getElementById("inboxAiToggle").addEventListener("click", async () => {
     const active = state.threads.find((t) => t.id === state.activeThreadId);
-    if (active) { active.aiEnabled = !active.aiEnabled; renderInbox(); }
+    if (!active) return;
+    const nextVal = !active.ai_active;
+    active.ai_active = nextVal;
+    renderInbox();
+    await sb.from("conversations").update({ ai_active: nextVal }).eq("id", active.id);
   });
 
-  document.getElementById("inboxReplyForm").addEventListener("submit", (e) => {
+  document.getElementById("inboxReplyForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const inp = document.getElementById("inboxReplyInput");
     const txt = inp.value.trim();
     const active = state.threads.find((t) => t.id === state.activeThreadId);
     if (!txt || !active) return;
-    active.aiEnabled = false;
-    active.messages.push({ from: "merchant", text: txt });
-    inp.value = "";
-    renderInbox();
+
+    inp.disabled = true;
+    try {
+      const res = await fetch("/api/send-manual-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          store_id: user.id,
+          conversation_id: active.id,
+          text: txt
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert("تعذر إرسال الرد: " + (data.error || "خطأ غير معروف"));
+      } else {
+        inp.value = "";
+        await loadInboxData();
+      }
+    } catch (err) {
+      alert("خطأ في الاتصال: " + err.message);
+    } finally {
+      inp.disabled = false;
+      inp.focus();
+    }
   });
+
+  // تحديث تلقائي لصندوق المحادثات كل 10 ثوانٍ أثناء فتحه
+  setInterval(() => {
+    if (state.currentTab === "inbox") loadInboxData();
+  }, 10000);
 
   // 3. إحصائيات الأداء اليومية
   function renderAnalytics() {
     const ordersCount = state.orders.length;
-    const chatsCount = Math.max(ordersCount * 4, state.simHistory.length / 2 + 8);
+    const chatsCount = Math.max(state.store?.quota_used || 0, state.threads.length, ordersCount);
     const revenue = state.orders.reduce((acc, o) => acc + (Number(o.total_dzd) || 0), 0);
     const rate = chatsCount ? Math.round((ordersCount / chatsCount) * 100) : 0;
 
@@ -325,7 +399,7 @@
   function renderOrders() {
     const body = document.getElementById("ordersBody");
     if (!state.orders.length) {
-      body.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-black/45">لا توجد طلبيات مسجلة بعد — جرّب المحاكي الذكي لتسجيل أول طلبية!</td></tr>`;
+      body.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-black/45">لا توجد طلبيات مسجلة بعد — جرّب المحاكي الذكي أو ماسنجر لتسجيل أول طلبية!</td></tr>`;
       return;
     }
     body.innerHTML = state.orders.map((o) => `

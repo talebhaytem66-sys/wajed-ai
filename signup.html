@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إنشاء حساب — واجد | Wajed AI</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="min-h-screen grid lg:grid-cols-12">
+
+  <!-- قسم النموذج -->
+  <main class="lg:col-span-6 flex flex-col justify-between p-6 sm:p-10 bg-white">
+    <div class="flex items-center justify-between">
+      <a href="./index.html" class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-xl bg-[#111214] text-[#D9F99D] font-black flex items-center justify-center text-lg">و</span>
+        <span class="font-black text-xl tracking-tight">واجد <span class="text-xs font-latin text-[#FF5A1F]">AI</span></span>
+      </a>
+      <a href="./login.html" class="text-xs sm:text-sm font-extrabold text-black/65 hover:text-[#FF5A1F]">
+        لديك حساب؟ تسجيل الدخول
+      </a>
+    </div>
+
+    <div class="w-full max-w-md mx-auto my-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D9F99D]/50 text-[#111214] text-xs font-extrabold mb-4">
+        <span>✨ تجربة مجانية — 50 محادثة بدون بطاقة بنكية</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black mb-2">إنشاء حساب تاجر في واجد</h1>
+      <p class="text-xs sm:text-sm text-black/60 font-semibold mb-6">
+        فعّل مساعد المبيعات بالدارجة الجزائرية لصفحاتك في أقل من دقيقتين.
+      </p>
+
+      <div id="statusBox" class="hidden mb-4 p-3.5 rounded-xl text-xs font-extrabold"></div>
+
+      <form id="signupForm" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-extrabold mb-1.5">الاسم الكامل</label>
+            <input id="fullName" type="text" required placeholder="أمين بن علي" class="wajed-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-extrabold mb-1.5">اسم المتجر</label>
+            <input id="storeName" type="text" required placeholder="متجر أناقة DZ" class="wajed-input" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">البريد الإلكتروني</label>
+          <input id="email" type="email" required placeholder="name@store.dz" dir="ltr" class="wajed-input font-latin text-left" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">رقم الهاتف (اختياري)</label>
+          <input id="phone" type="tel" placeholder="05 / 06 / 07 XX XX XX XX" dir="ltr" class="wajed-input font-latin text-left" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">كلمة المرور (6 أحرف على الأقل)</label>
+          <input id="password" type="password" required minlength="6" placeholder="••••••••" dir="ltr" class="wajed-input font-latin text-left" />
+        </div>
+
+        <button id="submitBtn" type="submit" class="wajed-btn-primary w-full py-3.5 text-sm mt-2">
+          إنشاء الحساب والدخول للوحة التحكم
+        </button>
+      </form>
+    </div>
+
+    <p class="text-[11px] text-black/45 font-bold text-center">
+      واجد © 2026 — منصة ذكاء اصطناعي جزائرية مستقلة للمتاجر الإلكترونية
+    </p>
+  </main>
+
+  <!-- القسم التعريفي الداكن -->
+  <aside class="hidden lg:flex lg:col-span-6 bg-[#111214] text-white p-12 flex-col justify-between">
+    <div class="text-xs font-extrabold text-[#D9F99D] tracking-wide">WAJED AI — ALGERIAN E-COMMERCE SALES ENGINE</div>
+    <div class="max-w-md space-y-6">
+      <h2 class="text-3xl font-black leading-snug">
+        ما تخسرش زبائنك في الليل… <span class="text-[#D9F99D]">واجد يرد عليهم بالدارجة ويسجّل الطلبية وحده.</span>
+      </h2>
+      <div class="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-3 text-sm">
+        <div class="bg-white/10 rounded-xl p-3 text-white/90">
+          🎤 «خويا شحال هاد السبرديلة للجزائر العاصمة؟»
+        </div>
+        <div class="bg-[#FF5A1F] rounded-xl p-3 text-white font-bold">
+          مرحبا خويا! السبرديلة بـ 3,800 دج + التوصيل للعاصمة 400 دج (المجموع 4,200 دج). ابعتلي اسمك ورقمك نأكدلك الطلبية درك ✅
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-6 text-xs text-white/60 font-bold">
+      <span>✔ يفهم الدارجة والفويس والصور</span>
+      <span>✔ دفع بريديموب وCCP فقط</span>
+    </div>
+  </aside>
+
+  <script>
+    lucide.createIcons();
+
+    const form = document.getElementById('signupForm');
+    const statusBox = document.getElementById('statusBox');
+    const submitBtn = document.getElementById('submitBtn');
+
+    function showStatus(msg, isError = false) {
+      statusBox.textContent = msg;
+      statusBox.className = isError
+        ? 'mb-4 p-3.5 rounded-xl text-xs font-extrabold bg-red-50 text-red-700 border border-red-200'
+        : 'mb-4 p-3.5 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200';
+      statusBox.classList.remove('hidden');
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!window.wajedSupabase) {
+        return showStatus('يرجى التأكد من وضع مفاتيح Supabase الصحيحة داخل ملف supabase-config.js أولاً.', true);
+      }
+
+      const full_name = document.getElementById('fullName').value.trim();
+      const store_name = document.getElementById('storeName').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const password = document.getElementById('password').value;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'جاري إنشاء الحساب...';
+
+      const { data, error } = await window.wajedSupabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name, store_name, phone } }
+      });
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'إنشاء الحساب والدخول للوحة التحكم';
+
+      if (error) {
+        return showStatus('خطأ: ' + error.message, true);
+      }
+
+      if (data.session) {
+        showStatus('تم إنشاء حسابك بنجاح! جاري تحويلك للوحة التحكم...');
+        setTimeout(() => { window.location.href = './dashboard.html'; }, 800);
+      } else {
+        showStatus('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -203,10 +202,10 @@
       </div>
     </section>
 
-    <!-- 7. الدفع والباقات (BaridiMob & CCP فقط) -->
+    <!-- 7. الدفع والباقات (BaridiMob حالياً + الوسائل الأخرى قيد التطوير) -->
     <section id="panel-billing" class="dash-panel hidden grid lg:grid-cols-12 gap-5">
       <form id="billingForm" class="lg:col-span-6 wajed-card p-5 space-y-4">
-        <h2 class="font-black text-base">ترقية الباقة (الدفع عبر BaridiMob أو CCP فقط)</h2>
+        <h2 class="font-black text-base">ترقية الباقة (الدفع عبر BaridiMob)</h2>
 
         <div>
           <label class="block text-xs font-extrabold mb-1.5">اختر الباقة</label>
@@ -225,12 +224,41 @@
           <input id="billMonthsRange" type="range" min="1" max="12" value="1" class="w-full accent-[#FF5A1F]" />
         </div>
 
-        <div class="grid grid-cols-2 gap-2.5">
-          <button id="payMethodBaridi" type="button" class="py-2.5 rounded-xl text-xs font-black bg-[#111214] text-white">BaridiMob (RIP)</button>
-          <button id="payMethodCcp" type="button" class="py-2.5 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10">CCP بريد الجزائر</button>
+        <div class="space-y-2">
+          <label class="block text-xs font-extrabold">طريقة الدفع</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="payMethodBaridi" type="button" class="col-span-2 py-3 px-3.5 rounded-xl text-xs font-black bg-[#111214] text-white flex items-center justify-between">
+              <span>📱 BaridiMob (RIP)</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#D9F99D] text-[#111214]">متاح الآن ✓</span>
+            </button>
+
+            <button id="payMethodCcp" type="button" disabled class="py-2.5 px-3 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10 text-black/45 cursor-not-allowed flex flex-col items-start gap-1">
+              <span>🏦 CCP بريد الجزائر</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/10 text-black/55">قيد التطوير</span>
+            </button>
+
+            <button type="button" disabled class="py-2.5 px-3 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10 text-black/45 cursor-not-allowed flex flex-col items-start gap-1">
+              <span>💳 البطاقة الذهبية (Edahabia)</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/10 text-black/55">قيد التطوير</span>
+            </button>
+
+            <button type="button" disabled class="py-2.5 px-3 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10 text-black/45 cursor-not-allowed flex flex-col items-start gap-1">
+              <span>💳 بطاقة CIB البنكية</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/10 text-black/55">قيد التطوير</span>
+            </button>
+
+            <button type="button" disabled class="py-2.5 px-3 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10 text-black/45 cursor-not-allowed flex flex-col items-start gap-1">
+              <span>⚡ الدفع الإلكتروني (Chargily)</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-black/10 text-black/55">قيد التطوير</span>
+            </button>
+          </div>
         </div>
 
-        <div id="payAccountInfo" class="p-3.5 rounded-xl bg-[#FAF7F2] border border-black/10 text-xs font-bold leading-relaxed"></div>
+        <div id="payAccountInfo" class="p-3.5 rounded-xl bg-[#FAF7F2] border border-black/10 text-xs font-bold leading-relaxed">
+          <div class="font-black text-[#111214] mb-1">حساب التحويل عبر BaridiMob:</div>
+          <div>رقم RIP: <span dir="ltr" class="font-mono font-black text-[#FF5A1F] select-all">00799999002882635730</span></div>
+          <div class="text-[11px] text-black/60 mt-1">بعد التحويل، أدخل رقم العملية (المرجع) أو أرفق صورة الوصل ليتم تفعيل باقتك فوراً.</div>
+        </div>
 
         <div>
           <label class="block text-xs font-extrabold mb-1.5">رقم العملية / المرجع</label>

@@ -21,6 +21,7 @@ export default async function handler(req, res) {
     return res.status(200).send('EVENT_RECEIVED');
   }
 
+  const channel = body.object === 'instagram' ? 'instagram' : 'facebook';
   const supabaseUrl = (process.env.SUPABASE_URL || 'https://vggelbfryncjhbcfklsk.supabase.co').trim();
   const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
@@ -28,11 +29,11 @@ export default async function handler(req, res) {
   const sbHeaders = {
     apikey: supabaseKey,
     Authorization: `Bearer ${supabaseKey}`,
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    Prefer: 'return=representation'
   };
 
   try {
-    // Load all connected Meta integrations once
     const intRes = await fetch(
       `${supabaseUrl}/rest/v1/integrations?is_connected=eq.true&select=store_id,provider,config`,
       { headers: sbHeaders }
@@ -44,7 +45,6 @@ export default async function handler(req, res) {
       const messagingEvents = entry.messaging || [];
       if (!messagingEvents.length) continue;
 
-      // Find the merchant store connected to this Facebook Page or IG Account
       const matched = integrations.find(
         (i) =>
           String(i.config?.page_id || '') === entryId ||
@@ -53,36 +53,26 @@ export default async function handler(req, res) {
 
       const pageToken = (matched?.config?.page_access_token || process.env.META_PAGE_ACCESS_TOKEN || '').trim();
       const storeId = matched?.store_id || null;
-      if (!pageToken) continue;
+      if (!pageToken || !storeId) continue;
 
-      // Load store details, products, and wilaya fees in parallel
-      let storeName = matched?.config?.page_name || 'المتجر';
-      let productsText = 'لا توجد منتجات مسجلة حالياً.';
-      let wilayasText = 'التوصيل متوفر لكل 58 ولاية.';
+      const [stRes, prRes, wiRes] = await Promise.all([
+        fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(storeId)}&select=*&limit=1`, { headers: sbHeaders }),
+        fetch(`${supabaseUrl}/rest/v1/products?store_id=eq.${encodeURIComponent(storeId)}&select=*&limit=30`, { headers: sbHeaders }),
+        fetch(`${supabaseUrl}/rest/v1/wilaya_fees?store_id=eq.${encodeURIComponent(storeId)}&select=*&limit=58`, { headers: sbHeaders })
+      ]);
 
-      if (storeId) {
-        const [stRes, prRes, wiRes] = await Promise.all([
-          fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(storeId)}&select=*&limit=1`, { headers: sbHeaders }),
-          fetch(`${supabaseUrl}/rest/v1/products?store_id=eq.${encodeURIComponent(storeId)}&select=*&limit=30`, { headers: sbHeaders }),
-          fetch(`${supabaseUrl}/rest/v1/wilaya_fees?store_id=eq.${encodeURIComponent(storeId)}&select=*&limit=58`, { headers: sbHeaders })
-        ]);
+      const stArr = stRes.ok ? await stRes.json() : [];
+      const store = stArr[0] || {};
+      const pr = prRes.ok ? await prRes.json() : [];
+      const wi = wiRes.ok ? await wiRes.json() : [];
 
-        const st = stRes.ok ? await stRes.json() : [];
-        const pr = prRes.ok ? await prRes.json() : [];
-        const wi = wiRes.ok ? await wiRes.json() : [];
-
-        if (st[0]) storeName = st[0].store_name || st[0].name || storeName;
-        if (pr.length) {
-          productsText = pr
-            .map((p) => `- ${p.name || p.title}: ${p.price} دج${p.description ? ' (' + p.description + ')' : ''}`)
-            .join('\n');
-        }
-        if (wi.length) {
-          wilayasText = wi
-            .map((w) => `${w.wilaya_code || ''} ${w.wilaya_name || w.name || ''}: منزل ${w.home_fee}دج / مكتب ${w.desk_fee}دج`)
-            .join(' | ');
-        }
-      }
+      const storeName = store.store_name || store.name || matched?.config?.page_name || 'المتجر';
+      const productsText = pr.length
+        ? pr.map((p) => `- ${p.name || p.title}: ${p.price} دج (المخزون: ${p.stock ?? 10})`).join('\n')
+        : 'لا توجد منتجات مسجلة حالياً.';
+      const wilayasText = wi.length
+        ? wi.map((w) => `${w.wilaya_code || ''} ${w.wilaya_name || w.name || ''}: منزل ${w.home_fee}دج / مكتب ${w.desk_fee}دج`).join(' | ')
+        : 'التوصيل متوفر لكل 58 ولاية.';
 
       for (const event of messagingEvents) {
         const senderId = event.sender?.id;
@@ -92,9 +82,90 @@ export default async function handler(req, res) {
         const userText = (msg.text || '').trim();
         if (!userText) continue;
 
-        // Generate fast Algerian Darija sales reply with Gemini
+        // 2. Find or create conversation in Supabase
+        let conv = null;
+        const convRes = await fetch(
+          `${supabaseUrl}/rest/v1/conversations?store_id=eq.${encodeURIComponent(storeId)}&customer_external_id=eq.${encodeURIComponent(senderId)}&select=*&limit=1`,
+          { headers: sbHeaders }
+        );
+        const existingConvs = convRes.ok ? await convRes.json() : [];
+
+        if (existingConvs.length) {
+          conv = existingConvs[0];
+        } else {
+          // Try fetching customer's real name from Meta
+          let customerName = channel === 'instagram' ? 'زبون إنستغرام' : 'زبون فيسبوك';
+          try {
+            const profRes = await fetch(
+              `https://graph.facebook.com/v22.0/${encodeURIComponent(senderId)}?fields=first_name,last_name,name,username&access_token=${encodeURIComponent(pageToken)}`
+            );
+            if (profRes.ok) {
+              const prof = await profRes.json();
+              customerName = prof.name || [prof.first_name, prof.last_name].filter(Boolean).join(' ') || (prof.username ? '@' + prof.username : customerName);
+            }
+          } catch (_) {}
+
+          const createConvRes = await fetch(`${supabaseUrl}/rest/v1/conversations`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              store_id: storeId,
+              channel,
+              customer_external_id: String(senderId),
+              customer_name: customerName,
+              ai_active: true,
+              updated_at: new Date().toISOString()
+            })
+          });
+          const created = createConvRes.ok ? await createConvRes.json() : [];
+          conv = created[0] || null;
+        }
+
+        // 3. Save incoming customer message
+        if (conv?.id) {
+          await fetch(`${supabaseUrl}/rest/v1/messages`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              conversation_id: conv.id,
+              store_id: storeId,
+              sender: 'customer',
+              msg_type: 'text',
+              content: userText
+            })
+          });
+
+          await fetch(`${supabaseUrl}/rest/v1/conversations?id=eq.${conv.id}`, {
+            method: 'PATCH',
+            headers: sbHeaders,
+            body: JSON.stringify({ updated_at: new Date().toISOString() })
+          });
+
+          // If merchant paused AI for this thread, stop here!
+          if (conv.ai_active === false) continue;
+        }
+
+        // 4. Load recent history for context
+        let historyContents = [];
+        if (conv?.id) {
+          const histRes = await fetch(
+            `${supabaseUrl}/rest/v1/messages?conversation_id=eq.${conv.id}&select=sender,content&order=created_at.desc&limit=8`,
+            { headers: sbHeaders }
+          );
+          const hist = histRes.ok ? await histRes.json() : [];
+          historyContents = hist.reverse().map((m) => ({
+            role: m.sender === 'customer' ? 'user' : 'model',
+            parts: [{ text: m.content }]
+          }));
+        }
+        if (!historyContents.length) {
+          historyContents = [{ role: 'user', parts: [{ text: userText }] }];
+        }
+
+        // 5. Generate Darija AI reply + extract confirmed order JSON
         const systemPrompt = `أنت "واجد"، مساعد مبيعات ذكي لمتجر "${storeName}" في الجزائر.
-تحدث بالدارجة الجزائرية المحترمة والودودة (رد قصير، مباشر، ومقنع في 2 إلى 4 أسطر كحد أقصى).
+تحدث بالدارجة الجزائرية المحترمة والودودة (رد قصير ومقنع في 2 إلى 4 أسطر كحد أقصى).
+
 المنتجات المتوفرة:
 ${productsText}
 
@@ -103,9 +174,14 @@ ${wilayasText}
 
 القواعد:
 - أجب بدقة عن السعر والتوصيل من البيانات أعلاه فقط ولا تخترع أسعاراً.
-- إذا أراد الزبون الطلب، اطلب منه: الاسم الكامل، رقم الهاتف، الولاية، البلدية، ونوع التوصيل (للمنزل أو للمكتب).`;
+- لتأكيد الطلب، اطلب: الاسم الكامل، رقم الهاتف، الولاية، ونوع التوصيل (منزل أو مكتب).
+- أعد الرد بصيغة JSON فقط بهذا الشكل:
+{"reply": "ردك بالدارجة هنا", "order_data": null}
+- وعندما يرسل الزبون رقم هاتفه وولايته لتأكيد الطلب، املأ order_data بهذا الشكل:
+{"reply": "تم تأكيد طلبيتك...", "order_data": {"customer_name": "الاسم", "phone": "رقم الهاتف", "product_name": "اسم المنتج", "wilaya_name": "الولاية", "total_dzd": 3500}}`;
 
         let replyText = 'مرحباً بك خويا! وصلتنا رسالتك وراح نردو عليك بالتفصيل في لحظة.';
+        let orderData = null;
 
         if (geminiKey) {
           const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
@@ -118,22 +194,32 @@ ${wilayasText}
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     system_instruction: { parts: [{ text: systemPrompt }] },
-                    contents: [{ role: 'user', parts: [{ text: userText }] }],
-                    generationConfig: { temperature: 0.6, maxOutputTokens: 250 }
+                    contents: historyContents,
+                    generationConfig: {
+                      temperature: 0.5,
+                      maxOutputTokens: 320,
+                      responseMimeType: 'application/json'
+                    }
                   })
                 }
               );
               const gData = await gRes.json();
-              const text = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-              if (text) {
-                replyText = text;
+              const raw = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+              if (raw) {
+                try {
+                  const parsed = JSON.parse(raw);
+                  if (parsed.reply) replyText = parsed.reply;
+                  if (parsed.order_data && parsed.order_data.phone) orderData = parsed.order_data;
+                } catch (_) {
+                  replyText = raw;
+                }
                 break;
               }
             } catch (_) {}
           }
         }
 
-        // Send reply back to customer via Meta Graph API
+        // 6. Send reply back to customer via Meta Graph API
         await fetch(
           `https://graph.facebook.com/v22.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
           {
@@ -146,6 +232,45 @@ ${wilayasText}
             })
           }
         );
+
+        // 7. Save AI reply + auto-create confirmed order + increment quota
+        if (conv?.id) {
+          await fetch(`${supabaseUrl}/rest/v1/messages`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              conversation_id: conv.id,
+              store_id: storeId,
+              sender: 'ai',
+              msg_type: 'text',
+              content: replyText
+            })
+          });
+        }
+
+        if (orderData && orderData.phone) {
+          await fetch(`${supabaseUrl}/rest/v1/orders`, {
+            method: 'POST',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              store_id: storeId,
+              customer_name: orderData.customer_name || conv?.customer_name || 'زبون',
+              customer_phone: String(orderData.phone),
+              product_name: orderData.product_name || 'منتج',
+              wilaya_name: orderData.wilaya_name || 'الجزائر',
+              total_dzd: Number(orderData.total_dzd) || 0,
+              status: 'new'
+            })
+          });
+        }
+
+        if (typeof store.quota_used === 'number') {
+          await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(storeId)}`, {
+            method: 'PATCH',
+            headers: sbHeaders,
+            body: JSON.stringify({ quota_used: (store.quota_used || 0) + 1 })
+          });
+        }
       }
     }
   } catch (err) {

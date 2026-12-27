@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -13,7 +14,6 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- الشريط العلوي -->
   <header class="sticky top-0 z-40 bg-white border-b border-black/10 px-4 sm:px-6 h-16 flex items-center justify-between">
     <div class="flex items-center gap-3">
       <span class="w-9 h-9 rounded-xl bg-[#111214] text-[#D9F99D] font-black flex items-center justify-center">و</span>
@@ -27,7 +27,6 @@
     </button>
   </header>
 
-  <!-- شريط التبويبات -->
   <nav class="bg-white border-b border-black/10 px-4 sm:px-6 py-2.5 overflow-x-auto">
     <div class="max-w-6xl mx-auto flex items-center gap-2 min-w-max">
       <button type="button" data-tab="sim" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#111214] text-white">🤖 المحاكي الذكي</button>
@@ -40,16 +39,15 @@
     </div>
   </nav>
 
-  <!-- المحتوى -->
   <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6">
 
-    <!-- 1. المحاكي الذكي (Gemini الحقيقي) -->
+    <!-- 1. المحاكي الذكي -->
     <section id="panel-sim" class="dash-panel grid lg:grid-cols-12 gap-5">
       <div class="lg:col-span-8 wajed-card flex flex-col h-[540px] overflow-hidden">
         <div class="p-4 border-b border-black/10 flex items-center justify-between">
           <div>
             <h2 class="font-black text-sm">اختبار عقل واجد الحقيقي (دارجة + فويس + صور)</h2>
-            <p class="text-[11px] text-black/55 font-bold">يتصل مباشرة بـ Gemini 2.5 Flash ويقرأ منتجاتك من Supabase</p>
+            <p class="text-[11px] text-black/55 font-bold">متصل مباشرة بـ Gemini السريع وكتالوجك و58 ولاية</p>
           </div>
           <select id="simTone" class="text-xs font-extrabold bg-[#FAF7F2] border border-black/10 rounded-lg px-2.5 py-1.5">
             <option value="friendly">دارجة ودودة</option>
@@ -60,7 +58,7 @@
 
         <div id="simMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAF7F2]/60 text-sm">
           <div class="bg-white border border-black/10 rounded-2xl p-3 max-w-[85%] font-bold text-xs">
-            مرحباً! جرّب إرسال رسالة بالدارجة أو صورة منتج أو ملف صوتي، وسيرد عليك واجد بناءً على منتجات متجرك.
+            مرحباً! جرّب إرسال رسالة بالدارجة أو صورة منتج أو ملف صوتي، وسيرد عليك واجد بناءً على منتجاتك وأسعار الـ 58 ولاية.
           </div>
         </div>
 
@@ -73,7 +71,7 @@
             <span id="simMediaName"></span>
           </div>
           <div class="flex gap-2">
-            <input id="simInput" type="text" placeholder="اكتب كأنك زبون: سلام خويا شحال هاد المنتج للجزائر؟" class="wajed-input flex-1 py-2.5 text-xs" />
+            <input id="simInput" type="text" placeholder="اكتب كأنك زبون: سلام خويا شحال التوصيل للطارف؟" class="wajed-input flex-1 py-2.5 text-xs" />
             <button type="submit" class="wajed-btn-primary px-5 py-2.5 text-xs shrink-0">إرسال</button>
           </div>
         </form>
@@ -82,7 +80,7 @@
       <div class="lg:col-span-4 wajed-card p-5 space-y-4">
         <h3 class="font-black text-sm">تحليل الذكاء الاصطناعي المباشر</h3>
         <div id="simMeta" class="space-y-2.5 text-xs font-bold text-black/70">
-          <p>أرسل أول رسالة لترى النية المكتشفة، المنتج المطابق، وسعر التوصيل المحسوب تلقائياً.</p>
+          <p>أرسل رسالة لترى النية، المنتج المطابق، وسعر التوصيل المحسوب تلقائياً.</p>
         </div>
       </div>
     </section>
@@ -159,25 +157,23 @@
       </div>
     </section>
 
-    <!-- 5. القنوات والمتاجر الجزائرية -->
+    <!-- 5. القنوات والمتاجر -->
     <section id="panel-channels" class="dash-panel hidden space-y-4">
       <h2 class="font-black text-base">ربط القنوات، المتاجر الإلكترونية، وشركات التوصيل</h2>
       <div id="channelsGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
-    <!-- 6. المنتجات والتوصيل -->
+    <!-- 6. المنتجات والتوصيل (58 ولاية) -->
     <section id="panel-products" class="dash-panel hidden grid lg:grid-cols-12 gap-5">
       <div class="lg:col-span-5 space-y-5">
-        <!-- إضافة منتج برسالة واحدة -->
         <div class="wajed-card p-5 space-y-3 border-2 border-[#FF5A1F]/30">
           <h3 class="font-black text-sm text-[#FF5A1F]">✨ إضافة منتج برسالة واحدة (بالذكاء الاصطناعي)</h3>
-          <textarea id="quickProdText" rows="3" placeholder="مثال: وصلتنا سبرديلة نايك سوداء السعر 4200 دج متوفر 25 قطعة التوصيل لـ 58 ولاية" class="wajed-input text-xs"></textarea>
+          <textarea id="quickProdText" rows="3" placeholder="مثال: وصلتنا سبرديلة نايك سوداء السعر 4200 دج متوفر 25 قطعة" class="wajed-input text-xs"></textarea>
           <input id="quickProdImg" type="file" accept="image/*" class="text-xs font-bold w-full" />
           <button id="quickProdBtn" type="button" class="wajed-btn-primary w-full py-2.5 text-xs">استخراج وحفظ المنتج تلقائياً</button>
           <div id="quickProdStatus" class="text-xs font-extrabold hidden"></div>
         </div>
 
-        <!-- إضافة منتج يدوياً -->
         <form id="addProductForm" class="wajed-card p-5 space-y-3">
           <h3 class="font-black text-sm">إضافة منتج يدوياً</h3>
           <input id="prodName" type="text" required placeholder="اسم المنتج" class="wajed-input text-xs" />
@@ -194,9 +190,15 @@
           <h3 class="font-black text-sm mb-3">كتالوج منتجاتك المحفوظة</h3>
           <div id="productsList" class="space-y-2.5 text-xs font-bold"></div>
         </div>
-        <div class="wajed-card p-5">
-          <h3 class="font-black text-sm mb-3">أسعار التوصيل حسب الولاية</h3>
-          <div id="wilayasList" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-bold"></div>
+
+        <div class="wajed-card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-black text-sm">أسعار التوصيل — 58 ولاية (للمنزل والمكتب)</h3>
+            <button id="saveWilayasBtn" type="button" class="wajed-btn-primary px-3.5 py-1.5 text-xs">حفظ الأسعار</button>
+          </div>
+          <input id="wilayaSearch" type="text" placeholder="ابحث باسم الولاية أو رقمها (مثال: 36 أو الطارف)..." class="wajed-input py-2 text-xs" />
+          <div id="wilayaSaveStatus" class="hidden text-xs font-extrabold"></div>
+          <div id="wilayasList" class="max-h-96 overflow-y-auto space-y-2 text-xs font-bold pr-1"></div>
         </div>
       </div>
     </section>
@@ -265,6 +267,7 @@
 
   </main>
 
+  <script src="./wilayas-dz.js"></script>
   <script src="./dashboard.js"></script>
 </body>
 </html>

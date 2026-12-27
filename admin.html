@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الإدارة — واجد | Wajed AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-[#FAF7F2] text-[#111214] min-h-screen">
+  <header class="bg-white border-b border-black/10 sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-[#111214] text-[#D9F99D] font-black flex items-center justify-center">و</div>
+        <div>
+          <div class="font-black text-sm">لوحة إدارة واجد</div>
+          <div class="text-[11px] font-bold text-[#FF5A1F]">مراجعة وصولات BaridiMob & CCP</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="./dashboard.html" class="px-3 py-2 rounded-xl bg-[#FAF7F2] border border-black/10 text-xs font-black">لوحة المتجر</a>
+        <button id="refreshBtn" class="px-3 py-2 rounded-xl bg-[#111214] text-white text-xs font-black">تحديث</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+    <div id="adminError" class="hidden p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-extrabold"></div>
+
+    <!-- إحصائيات سريعة -->
+    <section class="grid grid-cols-3 gap-3">
+      <div class="wajed-card p-4">
+        <div class="text-[11px] font-bold text-black/50">المتاجر المسجلة</div>
+        <div id="kpiStores" class="text-xl font-black mt-1">0</div>
+      </div>
+      <div class="wajed-card p-4">
+        <div class="text-[11px] font-bold text-black/50">طلبات قيد المراجعة</div>
+        <div id="kpiPending" class="text-xl font-black text-[#FF5A1F] mt-1">0</div>
+      </div>
+      <div class="wajed-card p-4">
+        <div class="text-[11px] font-bold text-black/50">الإيرادات المؤكدة</div>
+        <div id="kpiRevenue" class="text-xl font-black text-emerald-700 mt-1">0 دج</div>
+      </div>
+    </section>
+
+    <!-- طلبات الدفع -->
+    <section class="wajed-card p-5 space-y-4">
+      <h2 class="font-black text-base">طلبات الاشتراك والوصولات</h2>
+      <div id="paymentsList" class="space-y-3 text-xs font-bold">
+        <p class="text-black/45">جاري التحميل...</p>
+      </div>
+    </section>
+
+    <!-- قائمة المتاجر -->
+    <section class="wajed-card p-5 space-y-4">
+      <h2 class="font-black text-base">المتاجر المسجلة في واجد</h2>
+      <div id="storesList" class="space-y-2 text-xs font-bold">
+        <p class="text-black/45">جاري التحميل...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
+  <script>
+    (async function () {
+      const sb = window.wajedSupabase;
+      const errBox = document.getElementById("adminError");
+      const { data: sessionData } = await sb.auth.getSession();
+      const session = sessionData?.session;
+
+      if (!session) {
+        window.location.href = "./login.html";
+        return;
+      }
+
+      async function loadAdmin() {
+        errBox.classList.add("hidden");
+        const res = await fetch("/api/admin-payments", {
+          headers: { Authorization: "Bearer " + session.access_token }
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          errBox.textContent = "⚠️ " + (data.error || "تعذر تحميل بيانات الإدارة");
+          errBox.classList.remove("hidden");
+          document.getElementById("paymentsList").innerHTML = "";
+          document.getElementById("storesList").innerHTML = "";
+          return;
+        }
+
+        const payments = data.payments || [];
+        const stores = data.stores || [];
+
+        const pendingCount = payments.filter((p) => p.status !== "approved" && p.status !== "rejected").length;
+        const approvedRev = payments
+          .filter((p) => p.status === "approved")
+          .reduce((sum, p) => sum + (Number(p.amount_dzd) || 0), 0);
+
+        document.getElementById("kpiStores").textContent = stores.length;
+        document.getElementById("kpiPending").textContent = pendingCount;
+        document.getElementById("kpiRevenue").textContent = approvedRev.toLocaleString("en-US") + " دج";
+
+        const payBox = document.getElementById("paymentsList");
+        if (!payments.length) {
+          payBox.innerHTML = `<p class="text-black/45">لا توجد طلبات دفع بعد.</p>`;
+        } else {
+          payBox.innerHTML = "";
+          payments.forEach((p) => {
+            const isApproved = p.status === "approved";
+            const isRejected = p.status === "rejected";
+            const card = document.createElement("div");
+            card.className = "p-4 rounded-2xl bg-[#FAF7F2] border border-black/10 space-y-2.5";
+            card.innerHTML = `
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-black text-sm">${p.store_name}</div>
+                  <div class="text-[11px] text-black/60">باقة ${(p.plan || "").toUpperCase()} • ${p.months} شهر • ${(p.method || "").toUpperCase()}</div>
+                </div>
+                <div class="text-left">
+                  <div class="font-black text-sm text-[#FF5A1F]">${Number(p.amount_dzd || 0).toLocaleString("en-US")} دج</div>
+                  <div class="text-[10px] font-black ${isApproved ? "text-emerald-700" : isRejected ? "text-red-600" : "text-amber-700"}">
+                    ${isApproved ? "مفعّلة ✅" : isRejected ? "مرفوضة ❌" : "قيد المراجعة ⏳"}
+                  </div>
+                </div>
+              </div>
+              <div class="text-[11px] text-black/70">رقم العملية: <span class="font-latin font-black" dir="ltr">${p.tx_reference || "—"}</span></div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                ${p.receipt_url ? `<a href="${p.receipt_url}" target="_blank" class="px-3 py-1.5 rounded-xl bg-white border border-black/15 text-xs font-black">عرض الوصل 🖼️</a>` : ""}
+                ${!isApproved ? `<button data-act="approve" class="px-3.5 py-1.5 rounded-xl bg-[#D9F99D] text-[#111214] text-xs font-black">✅ قبول وتفعيل</button>` : ""}
+                ${!isRejected && !isApproved ? `<button data-act="reject" class="px-3.5 py-1.5 rounded-xl bg-red-100 text-red-700 text-xs font-black">❌ رفض</button>` : ""}
+              </div>
+            `;
+
+            card.querySelectorAll("button[data-act]").forEach((btn) => {
+              btn.onclick = async () => {
+                const action = btn.dataset.act;
+                if (action === "approve" && !confirm(`تأكيد تفعيل باقة ${p.plan.toUpperCase()} لمتجر ${p.store_name}؟`)) return;
+                if (action === "reject" && !confirm("هل تريد رفض هذا الطلب؟")) return;
+                btn.disabled = true;
+                btn.textContent = "جاري التنفيذ...";
+                await fetch("/api/admin-payments", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: "Bearer " + session.access_token
+                  },
+                  body: JSON.stringify({ payment_id: p.id, action })
+                });
+                await loadAdmin();
+              };
+            });
+
+            payBox.appendChild(card);
+          });
+        }
+
+        const stBox = document.getElementById("storesList");
+        if (!stores.length) {
+          stBox.innerHTML = `<p class="text-black/45">لا توجد متاجر مسجلة بعد.</p>`;
+        } else {
+          stBox.innerHTML = stores.map((s) => `
+            <div class="p-3 rounded-xl bg-[#FAF7F2] flex items-center justify-between gap-2">
+              <div>
+                <div class="font-black text-sm">${s.store_name || "متجر"}</div>
+                <div class="text-[11px] text-black/55">الباقة: ${(s.active_plan || "free").toUpperCase()}</div>
+              </div>
+              <div class="text-xs font-black">${s.quota_used || 0} / ${s.quota_limit || 50} محادثة</div>
+            </div>
+          `).join("");
+        }
+      }
+
+      document.getElementById("refreshBtn").addEventListener("click", loadAdmin);
+      await loadAdmin();
+    })();
+  </script>
+</body>
+</html>

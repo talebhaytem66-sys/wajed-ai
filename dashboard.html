@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة التحكم — واجد | Wajed AI</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- الشريط العلوي -->
+  <header class="sticky top-0 z-40 bg-white border-b border-black/10 px-4 sm:px-6 h-16 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <span class="w-9 h-9 rounded-xl bg-[#111214] text-[#D9F99D] font-black flex items-center justify-center">و</span>
+      <div>
+        <div id="storeTitle" class="font-black text-sm sm:text-base leading-tight">متجر واجد</div>
+        <div id="planBadge" class="text-[11px] font-extrabold text-[#FF5A1F]">التجربة المجانية — 50 محادثة</div>
+      </div>
+    </div>
+    <button id="logoutBtn" type="button" class="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-red-50 hover:text-red-600 text-xs font-extrabold border border-black/10">
+      تسجيل الخروج
+    </button>
+  </header>
+
+  <!-- شريط التبويبات -->
+  <nav class="bg-white border-b border-black/10 px-4 sm:px-6 py-2.5 overflow-x-auto">
+    <div class="max-w-6xl mx-auto flex items-center gap-2 min-w-max">
+      <button type="button" data-tab="sim" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#111214] text-white">🤖 المحاكي الذكي</button>
+      <button type="button" data-tab="inbox" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]">💬 صندوق المحادثات</button>
+      <button type="button" data-tab="analytics" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]">📊 إحصائيات يومية</button>
+      <button type="button" data-tab="orders" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]">📦 الطلبيات</button>
+      <button type="button" data-tab="channels" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]">🔗 القنوات والمتاجر</button>
+      <button type="button" data-tab="products" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]">🛍️ المنتجات والتوصيل</button>
+      <button type="button" data-tab="billing" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]">💳 الدفع والباقات</button>
+    </div>
+  </nav>
+
+  <!-- المحتوى -->
+  <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6">
+
+    <!-- 1. المحاكي الذكي (Gemini الحقيقي) -->
+    <section id="panel-sim" class="dash-panel grid lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-8 wajed-card flex flex-col h-[540px] overflow-hidden">
+        <div class="p-4 border-b border-black/10 flex items-center justify-between">
+          <div>
+            <h2 class="font-black text-sm">اختبار عقل واجد الحقيقي (دارجة + فويس + صور)</h2>
+            <p class="text-[11px] text-black/55 font-bold">يتصل مباشرة بـ Gemini 2.5 Flash ويقرأ منتجاتك من Supabase</p>
+          </div>
+          <select id="simTone" class="text-xs font-extrabold bg-[#FAF7F2] border border-black/10 rounded-lg px-2.5 py-1.5">
+            <option value="friendly">دارجة ودودة</option>
+            <option value="polite">دارجة راقية</option>
+            <option value="msa">عربية فصحى</option>
+          </select>
+        </div>
+
+        <div id="simMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAF7F2]/60 text-sm">
+          <div class="bg-white border border-black/10 rounded-2xl p-3 max-w-[85%] font-bold text-xs">
+            مرحباً! جرّب إرسال رسالة بالدارجة أو صورة منتج أو ملف صوتي، وسيرد عليك واجد بناءً على منتجات متجرك.
+          </div>
+        </div>
+
+        <form id="simForm" class="p-3 bg-white border-t border-black/10 space-y-2">
+          <div class="flex items-center justify-between text-[11px] text-black/55 font-bold px-1">
+            <label class="cursor-pointer text-[#FF5A1F] hover:underline">
+              📎 إرفاق صورة منتج أو صوت (فويس)
+              <input id="simMediaFile" type="file" accept="image/*,audio/*" class="hidden" />
+            </label>
+            <span id="simMediaName"></span>
+          </div>
+          <div class="flex gap-2">
+            <input id="simInput" type="text" placeholder="اكتب كأنك زبون: سلام خويا شحال هاد المنتج للجزائر؟" class="wajed-input flex-1 py-2.5 text-xs" />
+            <button type="submit" class="wajed-btn-primary px-5 py-2.5 text-xs shrink-0">إرسال</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="lg:col-span-4 wajed-card p-5 space-y-4">
+        <h3 class="font-black text-sm">تحليل الذكاء الاصطناعي المباشر</h3>
+        <div id="simMeta" class="space-y-2.5 text-xs font-bold text-black/70">
+          <p>أرسل أول رسالة لترى النية المكتشفة، المنتج المطابق، وسعر التوصيل المحسوب تلقائياً.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. صندوق المحادثات اليدوي -->
+    <section id="panel-inbox" class="dash-panel hidden grid lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-4 wajed-card p-4 space-y-2.5">
+        <h2 class="font-black text-sm mb-2">محادثات الزبائن</h2>
+        <div id="inboxList" class="space-y-2"></div>
+      </div>
+      <div class="lg:col-span-8 wajed-card flex flex-col h-[500px] overflow-hidden">
+        <div class="p-4 border-b border-black/10 flex items-center justify-between">
+          <div id="inboxThreadTitle" class="font-black text-sm">اختر محادثة</div>
+          <button id="inboxAiToggle" type="button" class="px-3 py-1.5 rounded-lg text-xs font-black bg-[#D9F99D] text-[#111214]">
+            🤖 الذكاء الاصطناعي مفعّل
+          </button>
+        </div>
+        <div id="inboxMessages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAF7F2]/60 text-xs font-bold"></div>
+        <form id="inboxReplyForm" class="p-3 bg-white border-t border-black/10 flex gap-2">
+          <input id="inboxReplyInput" type="text" placeholder="اكتب ردك اليدوي كصاحب المتجر..." class="wajed-input flex-1 py-2 text-xs" />
+          <button type="submit" class="wajed-btn-dark px-5 py-2 text-xs">رد يدوي</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. إحصائيات الأداء اليومية -->
+    <section id="panel-analytics" class="dash-panel hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="wajed-card p-4">
+          <div class="text-xs font-bold text-black/55">محادثات اليوم</div>
+          <div id="statChats" class="text-2xl font-black mt-1">0</div>
+        </div>
+        <div class="wajed-card p-4">
+          <div class="text-xs font-bold text-black/55">الطلبيات المسجلة</div>
+          <div id="statOrders" class="text-2xl font-black text-[#FF5A1F] mt-1">0</div>
+        </div>
+        <div class="wajed-card p-4">
+          <div class="text-xs font-bold text-black/55">نسبة التحويل</div>
+          <div id="statRate" class="text-2xl font-black text-emerald-700 mt-1">0%</div>
+        </div>
+        <div class="wajed-card p-4">
+          <div class="text-xs font-bold text-black/55">إجمالي المبيعات</div>
+          <div id="statRevenue" class="text-2xl font-black mt-1">0 دج</div>
+        </div>
+      </div>
+      <div class="wajed-card p-5">
+        <h3 class="font-black text-sm mb-4">الأداء اليومي (المحادثات مقابل الطلبيات)</h3>
+        <div class="relative h-72">
+          <canvas id="dailyChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. الطلبيات -->
+    <section id="panel-orders" class="dash-panel hidden wajed-card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-black text-base">طلبيات المتجر (Supabase)</h2>
+        <button id="exportCsvBtn" type="button" class="wajed-btn-dark px-4 py-2 text-xs">⬇ تصدير CSV</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-right">
+          <thead class="border-b border-black/10 text-black/55">
+            <tr>
+              <th class="py-2.5 px-2">الزبون</th>
+              <th class="py-2.5 px-2">الهاتف</th>
+              <th class="py-2.5 px-2">المنتج</th>
+              <th class="py-2.5 px-2">الولاية</th>
+              <th class="py-2.5 px-2">المجموع</th>
+              <th class="py-2.5 px-2">الحالة</th>
+            </tr>
+          </thead>
+          <tbody id="ordersBody" class="divide-y divide-black/5 font-bold"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. القنوات والمتاجر الجزائرية -->
+    <section id="panel-channels" class="dash-panel hidden space-y-4">
+      <h2 class="font-black text-base">ربط القنوات، المتاجر الإلكترونية، وشركات التوصيل</h2>
+      <div id="channelsGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- 6. المنتجات والتوصيل -->
+    <section id="panel-products" class="dash-panel hidden grid lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-5 space-y-5">
+        <!-- إضافة منتج برسالة واحدة -->
+        <div class="wajed-card p-5 space-y-3 border-2 border-[#FF5A1F]/30">
+          <h3 class="font-black text-sm text-[#FF5A1F]">✨ إضافة منتج برسالة واحدة (بالذكاء الاصطناعي)</h3>
+          <textarea id="quickProdText" rows="3" placeholder="مثال: وصلتنا سبرديلة نايك سوداء السعر 4200 دج متوفر 25 قطعة التوصيل لـ 58 ولاية" class="wajed-input text-xs"></textarea>
+          <input id="quickProdImg" type="file" accept="image/*" class="text-xs font-bold w-full" />
+          <button id="quickProdBtn" type="button" class="wajed-btn-primary w-full py-2.5 text-xs">استخراج وحفظ المنتج تلقائياً</button>
+          <div id="quickProdStatus" class="text-xs font-extrabold hidden"></div>
+        </div>
+
+        <!-- إضافة منتج يدوياً -->
+        <form id="addProductForm" class="wajed-card p-5 space-y-3">
+          <h3 class="font-black text-sm">إضافة منتج يدوياً</h3>
+          <input id="prodName" type="text" required placeholder="اسم المنتج" class="wajed-input text-xs" />
+          <div class="grid grid-cols-2 gap-2.5">
+            <input id="prodPrice" type="number" required placeholder="السعر (دج)" class="wajed-input text-xs" />
+            <input id="prodStock" type="number" required value="20" placeholder="المخزون" class="wajed-input text-xs" />
+          </div>
+          <button type="submit" class="wajed-btn-dark w-full py-2.5 text-xs">حفظ في الكتالوج</button>
+        </form>
+      </div>
+
+      <div class="lg:col-span-7 space-y-5">
+        <div class="wajed-card p-5">
+          <h3 class="font-black text-sm mb-3">كتالوج منتجاتك المحفوظة</h3>
+          <div id="productsList" class="space-y-2.5 text-xs font-bold"></div>
+        </div>
+        <div class="wajed-card p-5">
+          <h3 class="font-black text-sm mb-3">أسعار التوصيل حسب الولاية</h3>
+          <div id="wilayasList" class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-bold"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. الدفع والباقات (BaridiMob & CCP فقط) -->
+    <section id="panel-billing" class="dash-panel hidden grid lg:grid-cols-12 gap-5">
+      <form id="billingForm" class="lg:col-span-6 wajed-card p-5 space-y-4">
+        <h2 class="font-black text-base">ترقية الباقة (الدفع عبر BaridiMob أو CCP فقط)</h2>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">اختر الباقة</label>
+          <select id="billPlanSelect" class="wajed-input text-xs">
+            <option value="starter">Starter — 2,900 دج / شهر</option>
+            <option value="pro" selected>Pro — 5,900 دج / شهر</option>
+            <option value="agency">Agency — 12,000 دج / شهر</option>
+          </select>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs font-extrabold mb-1.5">
+            <span>المدة: <span id="billMonthsLabel" class="text-[#FF5A1F]">شهر واحد</span></span>
+            <span>الإجمالي: <span id="billTotalDzd" class="text-[#111214]">5,900 دج</span></span>
+          </div>
+          <input id="billMonthsRange" type="range" min="1" max="12" value="1" class="w-full accent-[#FF5A1F]" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="payMethodBaridi" type="button" class="py-2.5 rounded-xl text-xs font-black bg-[#111214] text-white">BaridiMob (RIP)</button>
+          <button id="payMethodCcp" type="button" class="py-2.5 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10">CCP بريد الجزائر</button>
+        </div>
+
+        <div id="payAccountInfo" class="p-3.5 rounded-xl bg-[#FAF7F2] border border-black/10 text-xs font-bold leading-relaxed"></div>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">رقم العملية / المرجع</label>
+          <input id="payTxRef" type="text" required placeholder="مثال: BM-9482716" dir="ltr" class="wajed-input font-latin text-left text-xs" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">إرفاق صورة الوصل (اختياري)</label>
+          <input id="payReceiptFile" type="file" accept="image/*,.pdf" class="text-xs font-bold w-full" />
+        </div>
+
+        <div id="billingStatus" class="hidden p-3 rounded-xl text-xs font-extrabold"></div>
+
+        <button type="submit" class="wajed-btn-primary w-full py-3 text-xs">إرسال طلب التفعيل للمراجعة</button>
+      </form>
+
+      <div class="lg:col-span-6 wajed-card p-5 space-y-3">
+        <h3 class="font-black text-sm">سجل طلبات الدفع والفواتير</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-right">
+            <thead class="border-b border-black/10 text-black/55">
+              <tr>
+                <th class="py-2">الباقة</th>
+                <th class="py-2">الطريقة</th>
+                <th class="py-2">المبلغ</th>
+                <th class="py-2">الحالة</th>
+              </tr>
+            </thead>
+            <tbody id="invoicesBody" class="divide-y divide-black/5 font-bold"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="./dashboard.js"></script>
+</body>
+</html>

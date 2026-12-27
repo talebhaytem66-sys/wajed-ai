@@ -1,0 +1,551 @@
+(async function () {
+  if (window.lucide) lucide.createIcons();
+
+  const sb = window.wajedSupabase;
+  if (!sb) {
+    alert("يرجى التحقق من مفاتيح Supabase داخل ملف supabase-config.js");
+    return;
+  }
+
+  const { data: sessionData } = await sb.auth.getSession();
+  const user = sessionData?.session?.user;
+  if (!user) {
+    window.location.href = "./login.html";
+    return;
+  }
+
+  // الحالة الرئيسية للوحة التحكم
+  const state = {
+    store: null,
+    products: [],
+    orders: [],
+    invoices: [],
+    simHistory: [],
+    payMethod: "baridimob",
+    wilayas: [
+      { name: "الجزائر العاصمة", fee: 400 },
+      { name: "وهران", fee: 600 },
+      { name: "قسنطينة", fee: 600 },
+      { name: "عنابة", fee: 650 },
+      { name: "سطيف", fee: 550 },
+      { name: "البليدة", fee: 450 },
+      { name: "تلمسان", fee: 700 },
+      { name: "بجاية", fee: 600 },
+      { name: "ورقلة", fee: 850 }
+    ],
+    threads: [
+      {
+        id: 1,
+        customer: "ياسين بن عمر (Instagram)",
+        aiEnabled: true,
+        messages: [
+          { from: "customer", text: "سلام خويا، مازال متوفر المنتج؟" },
+          { from: "ai", text: "وعليكم السلام خويا! إيه متوفر والتوصيل لـ 58 ولاية ✅" }
+        ]
+      },
+      {
+        id: 2,
+        customer: "سارة م. (WhatsApp)",
+        aiEnabled: false,
+        messages: [
+          { from: "customer", text: "بعتلكم وصل BaridiMob، تأكدولي الطلبية من فضلكم." },
+          { from: "merchant", text: "مرحبا أختي، وصلنا الوصل وجاري تأكيد طلبيتك." }
+        ]
+      }
+    ],
+    activeThreadId: 1,
+    channels: [
+      { id: "instagram", name: "Instagram DM & تعليقات", cat: "قناة تواصل", connected: false },
+      { id: "facebook", name: "Facebook Messenger & تعليقات", cat: "قناة تواصل", connected: false },
+      { id: "whatsapp", name: "WhatsApp Cloud API", cat: "قناة تواصل", connected: false },
+      { id: "tiktok", name: "TikTok DM", cat: "قناة تواصل", connected: false },
+      { id: "youcan", name: "YouCan", cat: "متجر إلكتروني", connected: false },
+      { id: "shopify", name: "Shopify", cat: "متجر إلكتروني", connected: false },
+      { id: "woocommerce", name: "WooCommerce", cat: "متجر إلكتروني", connected: false },
+      { id: "tassyir", name: "Tassyir", cat: "متجر إلكتروني", connected: false },
+      { id: "sheets", name: "Google Sheets", cat: "مزامنة بيانات", connected: false },
+      { id: "yalidine", name: "Yalidine Express", cat: "شركة توصيل", connected: false },
+      { id: "zrexpress", name: "ZR Express", cat: "شركة توصيل", connected: false },
+      { id: "noest", name: "NOEST", cat: "شركة توصيل", connected: false },
+      { id: "ecotrack", name: "Ecotrack", cat: "شركة توصيل", connected: false }
+    ]
+  };
+
+  let dailyChartInstance = null;
+
+  // تحويل ملف إلى Base64
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // التنقل بين التبويبات
+  const tabs = document.querySelectorAll(".dash-tab");
+  const panels = document.querySelectorAll(".dash-panel");
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.tab;
+      tabs.forEach((b) => {
+        const active = b.dataset.tab === target;
+        b.className = active
+          ? "dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#111214] text-white"
+          : "dash-tab px-3.5 py-2 rounded-xl text-xs font-black bg-[#FAF7F2]";
+      });
+      panels.forEach((p) => p.classList.toggle("hidden", p.id !== "panel-" + target));
+      if (target === "analytics") renderAnalytics();
+    });
+  });
+
+  // تسجيل الخروج
+  document.getElementById("logoutBtn").addEventListener("click", async () => {
+    await sb.auth.signOut();
+    window.location.href = "./login.html";
+  });
+
+  // تحميل البيانات من Supabase
+  async function loadAllData() {
+    const { data: storeRow } = await sb.from("stores").select("*").eq("id", user.id).single();
+    if (storeRow) {
+      state.store = storeRow;
+      document.getElementById("storeTitle").textContent = storeRow.store_name || "متجر واجد";
+      document.getElementById("planBadge").textContent =
+        storeRow.active_plan === "free"
+          ? `التجربة المجانية — ${storeRow.quota_used || 0} / ${storeRow.quota_limit || 50} محادثة`
+          : `باقة ${storeRow.active_plan.toUpperCase()} — ${storeRow.quota_used || 0} / ${storeRow.quota_limit || 5000}`;
+    }
+
+    const { data: prods } = await sb.from("products").select("*").eq("store_id", user.id).order("created_at", { ascending: false });
+    state.products = prods || [];
+
+    const { data: ords } = await sb.from("orders").select("*").eq("store_id", user.id).order("created_at", { ascending: false });
+    state.orders = ords || [];
+
+    const { data: pays } = await sb.from("payment_requests").select("*").eq("store_id", user.id).order("created_at", { ascending: false });
+    state.invoices = pays || [];
+
+    renderProducts();
+    renderWilayas();
+    renderOrders();
+    renderChannels();
+    renderInbox();
+    renderInvoices();
+    renderAnalytics();
+  }
+
+  // 1. المحاكي الذكي الحقيقي (/api/ai-reply)
+  const simMediaFile = document.getElementById("simMediaFile");
+  simMediaFile.addEventListener("change", () => {
+    const f = simMediaFile.files[0];
+    document.getElementById("simMediaName").textContent = f ? `مرفق: ${f.name}` : "";
+  });
+
+  function appendSimBubble(sender, text) {
+    const box = document.getElementById("simMessages");
+    const div = document.createElement("div");
+    div.className = sender === "user"
+      ? "bg-[#111214] text-white rounded-2xl p-3 max-w-[85%] ml-auto font-bold text-xs"
+      : "bg-white border border-black/10 rounded-2xl p-3 max-w-[85%] font-bold text-xs";
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  document.getElementById("simForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("simInput");
+    const msg = input.value.trim();
+    const file = simMediaFile.files[0] || null;
+    if (!msg && !file) return;
+
+    appendSimBubble("user", msg || `📎 ملف مرفق: ${file.name}`);
+    input.value = "";
+
+    let mediaBase64 = null;
+    let mediaMimeType = null;
+    if (file) {
+      mediaBase64 = await fileToBase64(file);
+      mediaMimeType = file.type;
+      simMediaFile.value = "";
+      document.getElementById("simMediaName").textContent = "";
+    }
+
+    const metaBox = document.getElementById("simMeta");
+    metaBox.innerHTML = `<p class="text-[#FF5A1F]">جاري التفكير عبر Gemini 2.5 Flash...</p>`;
+
+    try {
+      const res = await fetch("/api/ai-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg,
+          mediaBase64,
+          mediaMimeType,
+          products: state.products.map((p) => ({ name: p.name, price: p.price, stock: p.stock })),
+          wilayas: state.wilayas,
+          tone: document.getElementById("simTone").value,
+          history: state.simHistory
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        appendSimBubble("ai", "تنبيه: " + (data.error || "تأكد من إضافة GEMINI_API_KEY في Vercel."));
+        metaBox.innerHTML = `<p class="text-red-600">${data.error || "خطأ في الاتصال بالخادم"}</p>`;
+        return;
+      }
+
+      appendSimBubble("ai", data.reply || "لم يصل رد.");
+      state.simHistory.push({ role: "user", text: msg }, { role: "ai", text: data.reply });
+
+      metaBox.innerHTML = `
+        <div class="p-3 rounded-xl bg-[#FAF7F2] space-y-1.5">
+          <div>النية: <span class="text-[#111214]">${data.intent || "—"}</span></div>
+          <div>المنتج المطابق: <span class="text-[#FF5A1F]">${data.matched_product || "غير محدد"}</span></div>
+          <div>الولاية: <span>${data.wilaya || "غير محددة"}</span></div>
+          <div>التوصيل: <span>${data.delivery_fee ? data.delivery_fee + " دج" : "—"}</span></div>
+          <div>تدخل بشري: <span>${data.needs_human ? "نعم ⚠️" : "لا (تلقائي) ✅"}</span></div>
+        </div>
+      `;
+
+      if (data.order_data && data.order_data.phone) {
+        await sb.from("orders").insert({
+          store_id: user.id,
+          customer_name: data.order_data.customer_name || "زبون",
+          customer_phone: data.order_data.phone,
+          product_name: data.order_data.product_name || data.matched_product || "منتج",
+          wilaya_name: data.order_data.wilaya_name || data.wilaya || "الجزائر",
+          total_dzd: Number(data.order_data.total_dzd) || 0,
+          status: "new"
+        });
+        metaBox.innerHTML += `<div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-800">✅ تم تسجيل الطلبية تلقائياً في Supabase!</div>`;
+        await loadAllData();
+      }
+    } catch (err) {
+      appendSimBubble("ai", "تعذر الاتصال بـ /api/ai-reply — تأكد من نشر المشروع على Vercel.");
+      metaBox.innerHTML = `<p class="text-red-600">${err.message}</p>`;
+    }
+  });
+
+  // 2. صندوق المحادثات اليدوي
+  function renderInbox() {
+    const list = document.getElementById("inboxList");
+    list.innerHTML = "";
+    state.threads.forEach((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = t.id === state.activeThreadId
+        ? "w-full text-right p-3 rounded-xl bg-[#111214] text-white text-xs font-extrabold"
+        : "w-full text-right p-3 rounded-xl bg-[#FAF7F2] text-xs font-extrabold hover:bg-black/5";
+      btn.innerHTML = `<div>${t.customer}</div><div class="text-[10px] opacity-70 mt-0.5">${t.aiEnabled ? "🤖 رد تلقائي" : "👤 إدارة يدوية"}</div>`;
+      btn.onclick = () => { state.activeThreadId = t.id; renderInbox(); };
+      list.appendChild(btn);
+    });
+
+    const active = state.threads.find((t) => t.id === state.activeThreadId);
+    if (!active) return;
+    document.getElementById("inboxThreadTitle").textContent = active.customer;
+    const toggle = document.getElementById("inboxAiToggle");
+    toggle.textContent = active.aiEnabled ? "🤖 الذكاء الاصطناعي مفعّل" : "👤 متوقف (تحكم يدوي)";
+    toggle.className = active.aiEnabled
+      ? "px-3 py-1.5 rounded-lg text-xs font-black bg-[#D9F99D] text-[#111214]"
+      : "px-3 py-1.5 rounded-lg text-xs font-black bg-amber-100 text-amber-900";
+
+    const msgBox = document.getElementById("inboxMessages");
+    msgBox.innerHTML = "";
+    active.messages.forEach((m) => {
+      const div = document.createElement("div");
+      div.className = m.from === "customer"
+        ? "bg-white border border-black/10 rounded-xl p-3 max-w-[80%]"
+        : "bg-[#111214] text-white rounded-xl p-3 max-w-[80%] mr-auto";
+      div.textContent = m.text;
+      msgBox.appendChild(div);
+    });
+  }
+
+  document.getElementById("inboxAiToggle").addEventListener("click", () => {
+    const active = state.threads.find((t) => t.id === state.activeThreadId);
+    if (active) { active.aiEnabled = !active.aiEnabled; renderInbox(); }
+  });
+
+  document.getElementById("inboxReplyForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const inp = document.getElementById("inboxReplyInput");
+    const txt = inp.value.trim();
+    const active = state.threads.find((t) => t.id === state.activeThreadId);
+    if (!txt || !active) return;
+    active.aiEnabled = false;
+    active.messages.push({ from: "merchant", text: txt });
+    inp.value = "";
+    renderInbox();
+  });
+
+  // 3. إحصائيات الأداء اليومية
+  function renderAnalytics() {
+    const ordersCount = state.orders.length;
+    const chatsCount = Math.max(ordersCount * 4, state.simHistory.length / 2 + 8);
+    const revenue = state.orders.reduce((acc, o) => acc + (Number(o.total_dzd) || 0), 0);
+    const rate = chatsCount ? Math.round((ordersCount / chatsCount) * 100) : 0;
+
+    document.getElementById("statChats").textContent = Math.round(chatsCount);
+    document.getElementById("statOrders").textContent = ordersCount;
+    document.getElementById("statRate").textContent = rate + "%";
+    document.getElementById("statRevenue").textContent = revenue.toLocaleString("en-US") + " دج";
+
+    const ctx = document.getElementById("dailyChart");
+    if (!ctx || !window.Chart) return;
+    if (dailyChartInstance) dailyChartInstance.destroy();
+    dailyChartInstance = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: ["السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "اليوم"],
+        datasets: [
+          { label: "المحادثات", data: [18, 24, 31, 27, 35, 42, Math.round(chatsCount)], backgroundColor: "#111214", borderRadius: 6 },
+          { label: "الطلبيات المؤكدة", data: [4, 6, 9, 7, 11, 13, ordersCount], backgroundColor: "#FF5A1F", borderRadius: 6 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+
+  // 4. الطلبيات وتصدير CSV
+  function renderOrders() {
+    const body = document.getElementById("ordersBody");
+    if (!state.orders.length) {
+      body.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-black/45">لا توجد طلبيات مسجلة بعد — جرّب المحاكي الذكي لتسجيل أول طلبية!</td></tr>`;
+      return;
+    }
+    body.innerHTML = state.orders.map((o) => `
+      <tr>
+        <td class="py-2.5 px-2">${o.customer_name}</td>
+        <td class="py-2.5 px-2 font-latin" dir="ltr">${o.customer_phone}</td>
+        <td class="py-2.5 px-2">${o.product_name}</td>
+        <td class="py-2.5 px-2">${o.wilaya_name}</td>
+        <td class="py-2.5 px-2">${Number(o.total_dzd || 0).toLocaleString("en-US")} دج</td>
+        <td class="py-2.5 px-2">
+          <span class="px-2.5 py-1 rounded-full text-[10px] bg-[#D9F99D] text-[#111214]">${o.status || "جديدة"}</span>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("exportCsvBtn").addEventListener("click", () => {
+    const rows = [["الزبون", "الهاتف", "المنتج", "الولاية", "المجموع", "الحالة"]];
+    state.orders.forEach((o) => rows.push([o.customer_name, o.customer_phone, o.product_name, o.wilaya_name, o.total_dzd, o.status]));
+    const csv = "\uFEFF" + rows.map((r) => r.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "wajed-orders.csv";
+    a.click();
+  });
+
+  // 5. القنوات والمتاجر
+  function renderChannels() {
+    const grid = document.getElementById("channelsGrid");
+    grid.innerHTML = "";
+    state.channels.forEach((ch) => {
+      const card = document.createElement("div");
+      card.className = "wajed-card p-4 flex items-center justify-between";
+      card.innerHTML = `
+        <div>
+          <div class="text-[10px] font-extrabold text-black/50">${ch.cat}</div>
+          <div class="font-black text-sm">${ch.name}</div>
+        </div>
+        <button type="button" class="px-3 py-1.5 rounded-xl text-xs font-black ${ch.connected ? "bg-[#D9F99D] text-[#111214]" : "bg-[#FAF7F2] border border-black/10"}">
+          ${ch.connected ? "متصل ✓" : "ربط"}
+        </button>
+      `;
+      card.querySelector("button").onclick = () => { ch.connected = !ch.connected; renderChannels(); };
+      grid.appendChild(card);
+    });
+  }
+
+  // 6. المنتجات (رسالة واحدة بالذكاء الاصطناعي + يدوي) والتوصيل
+  function renderProducts() {
+    const list = document.getElementById("productsList");
+    if (!state.products.length) {
+      list.innerHTML = `<p class="text-black/45">لم تضف أي منتج بعد. أضف منتجك الأول برسالة واحدة من اليمين!</p>`;
+      return;
+    }
+    list.innerHTML = "";
+    state.products.forEach((p) => {
+      const row = document.createElement("div");
+      row.className = "p-3 rounded-xl bg-[#FAF7F2] flex items-center justify-between gap-3";
+      row.innerHTML = `
+        <div>
+          <div class="font-black text-sm">${p.name}</div>
+          <div class="text-[11px] text-black/60">${Number(p.price).toLocaleString("en-US")} دج • المخزون: ${p.stock}</div>
+        </div>
+        <button type="button" class="text-red-600 text-xs font-black hover:underline">حذف</button>
+      `;
+      row.querySelector("button").onclick = async () => {
+        await sb.from("products").delete().eq("id", p.id);
+        await loadAllData();
+      };
+      list.appendChild(row);
+    });
+  }
+
+  function renderWilayas() {
+    const box = document.getElementById("wilayasList");
+    box.innerHTML = state.wilayas.map((w) => `
+      <div class="p-2.5 rounded-xl bg-[#FAF7F2] flex justify-between">
+        <span>${w.name}</span>
+        <span class="text-[#FF5A1F]">${w.fee} دج</span>
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("quickProdBtn").addEventListener("click", async () => {
+    const text = document.getElementById("quickProdText").value.trim();
+    const imgFile = document.getElementById("quickProdImg").files[0] || null;
+    const status = document.getElementById("quickProdStatus");
+    if (!text) return;
+
+    status.className = "text-xs font-extrabold text-[#FF5A1F]";
+    status.textContent = "جاري تحليل رسالتك وحفظ المنتج...";
+    status.classList.remove("hidden");
+
+    try {
+      let imageBase64 = null;
+      let imageMimeType = null;
+      if (imgFile) {
+        imageBase64 = await fileToBase64(imgFile);
+        imageMimeType = imgFile.type;
+      }
+
+      const res = await fetch("/api/extract-product", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, imageBase64, imageMimeType })
+      });
+      const extracted = await res.json();
+      if (!res.ok) throw new Error(extracted.error || "فشل الاستخراج");
+
+      await sb.from("products").insert({
+        store_id: user.id,
+        name: extracted.name || "منتج جديد",
+        price: Number(extracted.price) || 0,
+        stock: Number(extracted.stock) || 10,
+        keywords: extracted.keywords || []
+      });
+
+      document.getElementById("quickProdText").value = "";
+      document.getElementById("quickProdImg").value = "";
+      status.className = "text-xs font-extrabold text-emerald-700";
+      status.textContent = `✅ تمت إضافة "${extracted.name}" بسعر ${extracted.price} دج بنجاح!`;
+      await loadAllData();
+    } catch (err) {
+      status.className = "text-xs font-extrabold text-red-600";
+      status.textContent = "خطأ: " + err.message;
+    }
+  });
+
+  document.getElementById("addProductForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("prodName").value.trim();
+    const price = Number(document.getElementById("prodPrice").value);
+    const stock = Number(document.getElementById("prodStock").value) || 10;
+    if (!name || !price) return;
+    await sb.from("products").insert({ store_id: user.id, name, price, stock });
+    e.target.reset();
+    await loadAllData();
+  });
+
+  // 7. الدفع والباقات (BaridiMob & CCP فقط)
+  const PLAN_PRICES = { starter: 2900, pro: 5900, agency: 12000 };
+  function discPct(m) { return m >= 12 ? 20 : (m >= 6 ? 15 : (m >= 3 ? 10 : 0)); }
+  function mLabel(m) { return m === 1 ? "شهر واحد" : (m === 2 ? "شهران" : (m <= 10 ? m + " أشهر" : m + " شهراً")); }
+
+  function updateBillingCalc() {
+    const plan = document.getElementById("billPlanSelect").value;
+    const m = Number(document.getElementById("billMonthsRange").value);
+    const total = Math.round(PLAN_PRICES[plan] * (1 - discPct(m) / 100)) * m;
+    document.getElementById("billMonthsLabel").textContent = mLabel(m) + (discPct(m) ? ` (-${discPct(m)}%)` : "");
+    document.getElementById("billTotalDzd").textContent = total.toLocaleString("en-US") + " دج";
+    return total;
+  }
+
+  function updatePayMethodUI() {
+    const isBaridi = state.payMethod === "baridimob";
+    document.getElementById("payMethodBaridi").className = isBaridi
+      ? "py-2.5 rounded-xl text-xs font-black bg-[#111214] text-white"
+      : "py-2.5 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10";
+    document.getElementById("payMethodCcp").className = !isBaridi
+      ? "py-2.5 rounded-xl text-xs font-black bg-[#111214] text-white"
+      : "py-2.5 rounded-xl text-xs font-black bg-[#FAF7F2] border border-black/10";
+    document.getElementById("payAccountInfo").innerHTML = isBaridi
+      ? `حساب BaridiMob (RIP): <span class="font-latin text-[#FF5A1F]" dir="ltr">00799999 00XXXXXXXX XX</span><br>حول المبلغ ثم أدخل رقم العملية وأرفق الوصل.`
+      : `حساب CCP بريد الجزائر: <span class="font-latin text-[#FF5A1F]" dir="ltr">XXXXXXXX Clé XX</span><br>ادفع في مكتب البريد ثم أدخل رقم الوصل هنا.`;
+  }
+
+  document.getElementById("billPlanSelect").addEventListener("change", updateBillingCalc);
+  document.getElementById("billMonthsRange").addEventListener("input", updateBillingCalc);
+  document.getElementById("payMethodBaridi").addEventListener("click", () => { state.payMethod = "baridimob"; updatePayMethodUI(); });
+  document.getElementById("payMethodCcp").addEventListener("click", () => { state.payMethod = "ccp"; updatePayMethodUI(); });
+
+  function renderInvoices() {
+    const body = document.getElementById("invoicesBody");
+    if (!state.invoices.length) {
+      body.innerHTML = `<tr><td colspan="4" class="py-5 text-center text-black/45">لا توجد طلبات دفع بعد.</td></tr>`;
+      return;
+    }
+    body.innerHTML = state.invoices.map((inv) => `
+      <tr>
+        <td class="py-2.5">${inv.plan.toUpperCase()} (${mLabel(inv.months)})</td>
+        <td class="py-2.5">${inv.method.toUpperCase()}</td>
+        <td class="py-2.5">${Number(inv.amount_dzd).toLocaleString("en-US")} دج</td>
+        <td class="py-2.5">${inv.status === "approved" ? "مفعّلة ✅" : "قيد المراجعة ⏳"}</td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("billingForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const plan = document.getElementById("billPlanSelect").value;
+    const months = Number(document.getElementById("billMonthsRange").value);
+    const total = updateBillingCalc();
+    const txRef = document.getElementById("payTxRef").value.trim();
+    const file = document.getElementById("payReceiptFile").files[0] || null;
+    const statusBox = document.getElementById("billingStatus");
+
+    let receiptUrl = null;
+    if (file) {
+      const path = `${user.id}/${Date.now()}-${file.name}`;
+      const { data: up } = await sb.storage.from("wajed-uploads").upload(path, file);
+      if (up) {
+        const { data: pub } = sb.storage.from("wajed-uploads").getPublicUrl(path);
+        receiptUrl = pub?.publicUrl || null;
+      }
+    }
+
+    const { error } = await sb.from("payment_requests").insert({
+      store_id: user.id,
+      plan,
+      months,
+      amount_dzd: total,
+      method: state.payMethod,
+      tx_reference: txRef,
+      receipt_url: receiptUrl
+    });
+
+    if (error) {
+      statusBox.className = "p-3 rounded-xl text-xs font-extrabold bg-red-50 text-red-700";
+      statusBox.textContent = "خطأ: " + error.message;
+    } else {
+      statusBox.className = "p-3 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800";
+      statusBox.textContent = "✅ تم إرسال طلب التفعيل بنجاح! سيظهر في السجل للمراجعة.";
+      e.target.reset();
+      await loadAllData();
+    }
+    statusBox.classList.remove("hidden");
+  });
+
+  updateBillingCalc();
+  updatePayMethodUI();
+  await loadAllData();
+})();

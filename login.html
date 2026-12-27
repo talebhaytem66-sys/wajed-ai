@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول — واجد | Wajed AI</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="min-h-screen grid lg:grid-cols-12">
+
+  <main class="lg:col-span-6 flex flex-col justify-between p-6 sm:p-10 bg-white">
+    <div class="flex items-center justify-between">
+      <a href="./index.html" class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-xl bg-[#111214] text-[#D9F99D] font-black flex items-center justify-center text-lg">و</span>
+        <span class="font-black text-xl tracking-tight">واجد <span class="text-xs font-latin text-[#FF5A1F]">AI</span></span>
+      </a>
+      <a href="./signup.html" class="text-xs sm:text-sm font-extrabold text-[#FF5A1F] hover:underline">
+        حساب جديد مجاناً
+      </a>
+    </div>
+
+    <div class="w-full max-w-md mx-auto my-8">
+      <h1 class="text-2xl sm:text-3xl font-black mb-2">مرحباً بعودتك إلى واجد</h1>
+      <p class="text-xs sm:text-sm text-black/60 font-semibold mb-6">
+        أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى لوحة تحكم متجرك.
+      </p>
+
+      <div id="statusBox" class="hidden mb-4 p-3.5 rounded-xl text-xs font-extrabold"></div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">البريد الإلكتروني</label>
+          <input id="email" type="email" required placeholder="name@store.dz" dir="ltr" class="wajed-input font-latin text-left" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-extrabold mb-1.5">كلمة المرور</label>
+          <input id="password" type="password" required placeholder="••••••••" dir="ltr" class="wajed-input font-latin text-left" />
+        </div>
+
+        <button id="submitBtn" type="submit" class="wajed-btn-dark w-full py-3.5 text-sm mt-2">
+          تسجيل الدخول
+        </button>
+      </form>
+    </div>
+
+    <p class="text-[11px] text-black/45 font-bold text-center">
+      واجد © 2026 — مساعد المبيعات الذكي بالدارجة الجزائرية
+    </p>
+  </main>
+
+  <aside class="hidden lg:flex lg:col-span-6 bg-[#111214] text-white p-12 flex-col justify-between">
+    <div class="text-xs font-extrabold text-[#D9F99D]">WAJED AI MERCHANT PORTAL</div>
+    <div class="max-w-md space-y-5">
+      <h2 class="text-3xl font-black leading-snug">
+        كل محادثات زبائنك، طلبياتك، وإحصائياتك اليومية <span class="text-[#D9F99D]">في مكان واحد.</span>
+      </h2>
+      <p class="text-sm text-white/70 font-semibold leading-relaxed">
+        راقب ردود واجد التلقائية بالدارجة، تدخّل يدوياً متى شئت، وأضف منتجاتك برسالة واحدة فقط.
+      </p>
+    </div>
+    <div class="text-xs text-white/50 font-bold">دعم كامل للمتاجر الجزائرية — الدفع بـ BaridiMob و CCP فقط</div>
+  </aside>
+
+  <script>
+    lucide.createIcons();
+
+    const form = document.getElementById('loginForm');
+    const statusBox = document.getElementById('statusBox');
+    const submitBtn = document.getElementById('submitBtn');
+
+    function showStatus(msg, isError = false) {
+      statusBox.textContent = msg;
+      statusBox.className = isError
+        ? 'mb-4 p-3.5 rounded-xl text-xs font-extrabold bg-red-50 text-red-700 border border-red-200'
+        : 'mb-4 p-3.5 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200';
+      statusBox.classList.remove('hidden');
+    }
+
+    if (window.wajedSupabase) {
+      window.wajedSupabase.auth.getSession().then(({ data }) => {
+        if (data?.session) window.location.href = './dashboard.html';
+      });
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!window.wajedSupabase) {
+        return showStatus('يرجى التحقق من مفاتيح Supabase داخل ملف supabase-config.js أولاً.', true);
+      }
+
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'جاري الدخول...';
+
+      const { error } = await window.wajedSupabase.auth.signInWithPassword({ email, password });
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'تسجيل الدخول';
+
+      if (error) {
+        return showStatus('بيانات الدخول غير صحيحة أو الحساب غير مؤكد: ' + error.message, true);
+      }
+
+      showStatus('تم الدخول بنجاح! جاري فتح لوحة التحكم...');
+      setTimeout(() => { window.location.href = './dashboard.html'; }, 500);
+    });
+  </script>
+</body>
+</html>

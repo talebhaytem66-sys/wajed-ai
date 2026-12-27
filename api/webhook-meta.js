@@ -53,7 +53,10 @@ export default async function handler(req, res) {
 
       const pageToken = (matched?.config?.page_access_token || process.env.META_PAGE_ACCESS_TOKEN || '').trim();
       const storeId = matched?.store_id || null;
-      if (!pageToken || !storeId) continue;
+      if (!pageToken || !storeId) {
+        console.log('No matched integration for:', channel, entryId);
+        continue;
+      }
 
       const [stRes, prRes, wiRes] = await Promise.all([
         fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(storeId)}&select=*&limit=1`, { headers: sbHeaders }),
@@ -77,7 +80,7 @@ export default async function handler(req, res) {
       for (const event of messagingEvents) {
         const senderId = event.sender?.id;
         const msg = event.message;
-        if (!senderId || !msg || msg.is_echo) continue;
+        if (!senderId || !msg || msg.is_echo || String(senderId) === entryId) continue;
 
         const userText = (msg.text || '').trim();
         if (!userText) continue;
@@ -93,7 +96,6 @@ export default async function handler(req, res) {
         if (existingConvs.length) {
           conv = existingConvs[0];
         } else {
-          // Try fetching customer's real name from Meta
           let customerName = channel === 'instagram' ? 'زبون إنستغرام' : 'زبون فيسبوك';
           try {
             const profRes = await fetch(
@@ -141,7 +143,6 @@ export default async function handler(req, res) {
             body: JSON.stringify({ updated_at: new Date().toISOString() })
           });
 
-          // If merchant paused AI for this thread, stop here!
           if (conv.ai_active === false) continue;
         }
 
@@ -219,19 +220,24 @@ ${wilayasText}
           }
         }
 
-        // 6. Send reply back to customer via Meta Graph API
-        await fetch(
-          `https://graph.facebook.com/v22.0/me/messages?access_token=${encodeURIComponent(pageToken)}`,
+        // 6. Send reply back to customer via Meta Graph API (Facebook & Instagram)
+        const msgPayload =
+          channel === 'instagram'
+            ? { recipient: { id: senderId }, message: { text: replyText } }
+            : { recipient: { id: senderId }, messaging_type: 'RESPONSE', message: { text: replyText } };
+
+        const targetId = channel === 'instagram' ? (matched?.config?.page_id || 'me') : 'me';
+        const sendRes = await fetch(
+          `https://graph.facebook.com/v22.0/${encodeURIComponent(targetId)}/messages?access_token=${encodeURIComponent(pageToken)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              recipient: { id: senderId },
-              messaging_type: 'RESPONSE',
-              message: { text: replyText }
-            })
+            body: JSON.stringify(msgPayload)
           }
         );
+        if (!sendRes.ok) {
+          console.error('Meta send error:', channel, sendRes.status, await sendRes.text());
+        }
 
         // 7. Save AI reply + auto-create confirmed order + increment quota
         if (conv?.id) {

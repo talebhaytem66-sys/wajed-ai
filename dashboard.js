@@ -14,7 +14,8 @@
     return;
   }
 
-  // الحالة الرئيسية للوحة التحكم
+  const defaultWilayas = (window.WAJED_WILAYAS_58 || []).map((w) => ({ ...w }));
+
   const state = {
     store: null,
     products: [],
@@ -22,17 +23,8 @@
     invoices: [],
     simHistory: [],
     payMethod: "baridimob",
-    wilayas: [
-      { name: "الجزائر العاصمة", fee: 400 },
-      { name: "وهران", fee: 600 },
-      { name: "قسنطينة", fee: 600 },
-      { name: "عنابة", fee: 650 },
-      { name: "سطيف", fee: 550 },
-      { name: "البليدة", fee: 450 },
-      { name: "تلمسان", fee: 700 },
-      { name: "بجاية", fee: 600 },
-      { name: "ورقلة", fee: 850 }
-    ],
+    wilayas: defaultWilayas,
+    wilayaFilter: "",
     threads: [
       {
         id: 1,
@@ -73,7 +65,6 @@
 
   let dailyChartInstance = null;
 
-  // تحويل ملف إلى Base64
   function fileToBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -100,7 +91,6 @@
     });
   });
 
-  // تسجيل الخروج
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     await sb.auth.signOut();
     window.location.href = "./login.html";
@@ -126,6 +116,17 @@
 
     const { data: pays } = await sb.from("payment_requests").select("*").eq("store_id", user.id).order("created_at", { ascending: false });
     state.invoices = pays || [];
+
+    const { data: savedFees } = await sb.from("wilaya_fees").select("*").eq("store_id", user.id);
+    if (savedFees && savedFees.length) {
+      const feeMap = new Map(savedFees.map((f) => [Number(f.wilaya_code), f]));
+      state.wilayas = defaultWilayas.map((w) => {
+        const saved = feeMap.get(w.code);
+        return saved
+          ? { ...w, home_fee: Number(saved.home_fee ?? w.home_fee), desk_fee: Number(saved.desk_fee ?? w.desk_fee) }
+          : { ...w };
+      });
+    }
 
     renderProducts();
     renderWilayas();
@@ -174,7 +175,7 @@
     }
 
     const metaBox = document.getElementById("simMeta");
-    metaBox.innerHTML = `<p class="text-[#FF5A1F]">جاري التفكير عبر Gemini 2.5 Flash...</p>`;
+    metaBox.innerHTML = `<p class="text-[#FF5A1F]">جاري التفكير عبر واجد AI...</p>`;
 
     try {
       const res = await fetch("/api/ai-reply", {
@@ -185,7 +186,12 @@
           mediaBase64,
           mediaMimeType,
           products: state.products.map((p) => ({ name: p.name, price: p.price, stock: p.stock })),
-          wilayas: state.wilayas,
+          wilayas: state.wilayas.map((w) => ({
+            code: w.code,
+            name: w.name,
+            home_delivery_dzd: w.home_fee,
+            stop_desk_dzd: w.desk_fee
+          })),
           tone: document.getElementById("simTone").value,
           history: state.simHistory
         })
@@ -193,7 +199,7 @@
 
       const data = await res.json();
       if (!res.ok) {
-        appendSimBubble("ai", "تنبيه: " + (data.error || "تأكد من إضافة GEMINI_API_KEY في Vercel."));
+        appendSimBubble("ai", "تنبيه: " + (data.error || "خطأ في الاتصال بالخادم"));
         metaBox.innerHTML = `<p class="text-red-600">${data.error || "خطأ في الاتصال بالخادم"}</p>`;
         return;
       }
@@ -225,7 +231,7 @@
         await loadAllData();
       }
     } catch (err) {
-      appendSimBubble("ai", "تعذر الاتصال بـ /api/ai-reply — تأكد من نشر المشروع على Vercel.");
+      appendSimBubble("ai", "تعذر الاتصال بـ /api/ai-reply");
       metaBox.innerHTML = `<p class="text-red-600">${err.message}</p>`;
     }
   });
@@ -364,11 +370,11 @@
     });
   }
 
-  // 6. المنتجات (رسالة واحدة بالذكاء الاصطناعي + يدوي) والتوصيل
+  // 6. المنتجات + الـ 58 ولاية (للمنزل والمكتب)
   function renderProducts() {
     const list = document.getElementById("productsList");
     if (!state.products.length) {
-      list.innerHTML = `<p class="text-black/45">لم تضف أي منتج بعد. أضف منتجك الأول برسالة واحدة من اليمين!</p>`;
+      list.innerHTML = `<p class="text-black/45">لم تضف أي منتج بعد. أضف منتجك الأول برسالة واحدة!</p>`;
       return;
     }
     list.innerHTML = "";
@@ -392,12 +398,68 @@
 
   function renderWilayas() {
     const box = document.getElementById("wilayasList");
-    box.innerHTML = state.wilayas.map((w) => `
-      <div class="p-2.5 rounded-xl bg-[#FAF7F2] flex justify-between">
-        <span>${w.name}</span>
-        <span class="text-[#FF5A1F]">${w.fee} دج</span>
-      </div>
-    `).join("");
+    const q = state.wilayaFilter.trim();
+    const filtered = state.wilayas.filter(
+      (w) => !q || w.name.includes(q) || String(w.code).includes(q)
+    );
+    box.innerHTML = "";
+    filtered.forEach((w) => {
+      const row = document.createElement("div");
+      row.className = "p-2.5 rounded-xl bg-[#FAF7F2] grid grid-cols-12 items-center gap-2";
+      row.innerHTML = `
+        <div class="col-span-4 font-black text-xs">${String(w.code).padStart(2, "0")} - ${w.name}</div>
+        <div class="col-span-4">
+          <label class="block text-[10px] text-black/50">للمنزل (دج)</label>
+          <input type="number" value="${w.home_fee}" class="w-home w-full bg-white border border-black/10 rounded-lg px-2 py-1 text-xs font-bold" />
+        </div>
+        <div class="col-span-4">
+          <label class="block text-[10px] text-black/50">للمكتب (دج)</label>
+          <input type="number" value="${w.desk_fee}" class="w-desk w-full bg-white border border-black/10 rounded-lg px-2 py-1 text-xs font-bold" />
+        </div>
+      `;
+      row.querySelector(".w-home").addEventListener("input", (e) => { w.home_fee = Number(e.target.value) || 0; });
+      row.querySelector(".w-desk").addEventListener("input", (e) => { w.desk_fee = Number(e.target.value) || 0; });
+      box.appendChild(row);
+    });
+  }
+
+  const wilayaSearchEl = document.getElementById("wilayaSearch");
+  if (wilayaSearchEl) {
+    wilayaSearchEl.addEventListener("input", (e) => {
+      state.wilayaFilter = e.target.value;
+      renderWilayas();
+    });
+  }
+
+  const saveWilayasBtn = document.getElementById("saveWilayasBtn");
+  if (saveWilayasBtn) {
+    saveWilayasBtn.addEventListener("click", async () => {
+      const status = document.getElementById("wilayaSaveStatus");
+      saveWilayasBtn.disabled = true;
+      saveWilayasBtn.textContent = "جاري الحفظ...";
+
+      const rows = state.wilayas.map((w) => ({
+        store_id: user.id,
+        wilaya_code: w.code,
+        wilaya_name: w.name,
+        fee_dzd: w.home_fee,
+        home_fee: w.home_fee,
+        desk_fee: w.desk_fee
+      }));
+
+      const { error } = await sb.from("wilaya_fees").upsert(rows, { onConflict: "store_id,wilaya_code" });
+      saveWilayasBtn.disabled = false;
+      saveWilayasBtn.textContent = "حفظ الأسعار";
+
+      if (error) {
+        status.className = "text-xs font-extrabold text-red-600";
+        status.textContent = "خطأ في الحفظ: " + error.message;
+      } else {
+        status.className = "text-xs font-extrabold text-emerald-700";
+        status.textContent = "✅ تم حفظ أسعار الـ 58 ولاية (للمنزل والمكتب) بنجاح!";
+      }
+      status.classList.remove("hidden");
+    });
   }
 
   document.getElementById("quickProdBtn").addEventListener("click", async () => {

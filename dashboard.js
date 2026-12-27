@@ -374,11 +374,17 @@
       grid.appendChild(notice);
     }
 
-    const fbIntegration = state.integrations.find((i) => i.provider === "facebook" && i.status === "connected");
+    const fbIntegration = state.integrations.find((i) => i.provider === "facebook" && i.is_connected);
+    const igIntegration = state.integrations.find((i) => i.provider === "instagram" && i.is_connected);
 
     state.channels.forEach((ch) => {
-      const isFbOrIg = ch.id === "facebook" || ch.id === "instagram";
-      const connectedName = isFbOrIg && fbIntegration ? fbIntegration.config?.page_name : null;
+      let connectedLabel = null;
+      if (ch.id === "facebook" && fbIntegration) {
+        connectedLabel = `صفحة: ${fbIntegration.config?.page_name || "فيسبوك"}`;
+      } else if (ch.id === "instagram" && (igIntegration || fbIntegration?.config?.ig_account_id)) {
+        const cfg = (igIntegration || fbIntegration).config || {};
+        connectedLabel = `حساب: ${cfg.ig_username ? "@" + cfg.ig_username : cfg.page_name || "إنستغرام"}`;
+      }
 
       const card = document.createElement("div");
       card.className = "wajed-card p-4 flex items-center justify-between gap-2";
@@ -386,23 +392,25 @@
         <div>
           <div class="text-[10px] font-extrabold text-black/50">${ch.cat}</div>
           <div class="font-black text-sm">${ch.name}</div>
-          ${connectedName ? `<div class="text-[11px] font-extrabold text-emerald-700 mt-0.5">صفحة: ${connectedName}</div>` : ""}
+          ${connectedLabel ? `<div class="text-[11px] font-extrabold text-emerald-700 mt-0.5">${connectedLabel}</div>` : ""}
         </div>
         <button type="button" class="px-3.5 py-2 rounded-xl text-xs font-black shrink-0 ${
-          connectedName
+          connectedLabel
             ? "bg-[#D9F99D] text-[#111214]"
             : ch.realOAuth
               ? "bg-[#FF5A1F] text-white"
               : "bg-[#FAF7F2] border border-black/10 text-black/50"
         }">
-          ${connectedName ? "متصل ✓" : ch.realOAuth ? "ربط الآن" : "قريباً"}
+          ${connectedLabel ? "متصل ✓" : ch.realOAuth ? "ربط الآن" : "قريباً"}
         </button>
       `;
 
       card.querySelector("button").onclick = () => {
-        if (ch.realOAuth) {
-          window.location.href = `/api/meta-auth?store_id=${encodeURIComponent(user.id)}`;
+        if (!ch.realOAuth) return;
+        if (connectedLabel && !confirm("الصفحة مربوطة بالفعل. هل تريد تغيير الصفحة أو إعادة الربط؟")) {
+          return;
         }
+        window.location.href = `/api/meta-auth?store_id=${encodeURIComponent(user.id)}`;
       };
 
       grid.appendChild(card);

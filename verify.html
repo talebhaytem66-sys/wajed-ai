@@ -22,7 +22,7 @@
     <div>
       <h1 class="text-2xl font-black mb-1">أدخل رمز التأكيد</h1>
       <p class="text-xs text-black/60 font-bold leading-relaxed">
-        أرسلنا رمزاً من 6 أرقام إلى بريدك الإلكتروني:
+        أرسلنا رمز التأكيد إلى بريدك الإلكتروني:
         <span id="targetEmail" class="font-latin text-[#111214]" dir="ltr"></span>
       </p>
     </div>
@@ -30,8 +30,8 @@
     <div id="statusBox" class="hidden p-3 rounded-xl text-xs font-extrabold"></div>
 
     <form id="verifyForm" class="space-y-4">
-      <input id="otpInput" type="text" inputmode="numeric" maxlength="6" required placeholder="• • • • • •"
-        dir="ltr" class="wajed-input text-center text-2xl font-black font-latin tracking-[0.4em]" />
+      <input id="otpInput" type="text" inputmode="numeric" maxlength="8" required placeholder="أدخل الرمز هنا"
+        dir="ltr" class="wajed-input text-center text-xl font-black font-latin tracking-[0.25em]" />
       <button id="verifyBtn" type="submit" class="wajed-btn-primary w-full py-3.5 text-sm">
         تأكيد الحساب والدخول
       </button>
@@ -60,9 +60,9 @@
 
     document.getElementById("verifyForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const token = document.getElementById("otpInput").value.trim();
+      const token = document.getElementById("otpInput").value.trim().replace(/\s+/g, "");
       if (!email || token.length < 6) {
-        return showStatus("أدخل الرمز المكون من 8 أرقام بشكل صحيح.", true);
+        return showStatus("أدخل رمز التأكيد المرسل إلى بريدك بشكل صحيح.", true);
       }
 
       verifyBtn.disabled = true;
@@ -88,7 +88,7 @@
     document.getElementById("resendBtn").addEventListener("click", async () => {
       if (!email) return;
       const { error } = await window.wajedSupabase.auth.resend({ type: "signup", email });
-      if (error) showStatus("تعذر إعادة الإرسال: " + error.message, true);
+      if (error) showStatus("انتظر قليلاً ثم أعد المحاولة: " + error.message, true);
       else showStatus("تم إرسال رمز جديد إلى بريدك الإلكتروني.");
     });
   </script>
